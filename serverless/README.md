@@ -105,6 +105,15 @@ tgcloud.jsonc  package.json
 7. Every member sends `/start` to the bot once (needed for Telegram notifications).
 8. Open the panel → ⚙️ → enter the Gemini key → save. Add members from 👥 (e.g. `2222` as user, `3333` as admin).
 
+### Web panel login (outside Telegram, through the bridge)
+
+There is **no default password**. On the first login attempt (or the first password-reset request) the bootstrap account `admin_<telegram id>` is created with a random password nobody knows and `must_change` on.
+
+- **First sign-in:** choose *فراموشی رمز* → an 8-digit one-time code goes to that admin's Telegram → set your own password.
+- **Admin reset:** panel → 👤 users → *ریست رمز* creates a one-time temporary password (shown once), closes all that user's sessions, and forces a password change at their next login. A ticket (*🎫 tickets*) can be resolved the same way in one step.
+- **User forgot the password and cannot reach Telegram:** *به تلگرام دسترسی ندارم* files a ticket; the admin resets the password from the ticket and the ticket closes. The user then must set a new password before the panel opens.
+- Passwords are stored with PBKDF2-SHA256 (120k rounds); recovery codes are 8 digits, hashed, username-bound, valid 10 minutes with 5 attempts; login locks for 15 minutes after 5 failures. Every change is written to `panel_audit`.
+
 ### Settings (panel → ⚙️, admin only)
 
 `ai_mode`, `gemini_api_key` (never sent back to the panel), `gemini_model`, `ai_delay_seconds`, `ai_history_limit`, `system_prompt`, `assistant_label`, `notify_enabled`, `notify_deleted`, `admin_group_id`, `archive_media`, `archive_max_mb` (max 20), `archive_video_note` (round video messages are recorded but their bytes are not stored by default).
@@ -123,7 +132,7 @@ tgcloud.jsonc  package.json
 
 The bundled tests check the project's own logic against a mock SDK and SQLite — they do not prove how the real platform behaves:
 
-- `sh dev/test.sh` (Node 22.5+) — 127 backend checks: archive, AI timer, roles, forward, pin, categories, search, group moderation, anonymous messaging (including "no trace of the sender reaches the owner").
+- `sh dev/test.sh` (Node 22.5+) — 168 backend checks: archive, AI timer, roles, forward, pin, categories, search, group moderation, anonymous messaging (including "no trace of the sender reaches the owner"), and the panel login security suite (hashing, recovery, admin reset for every user, account unlock, forced password change).
 - `sh dev/ui-test.sh` — opens the Mini App in real Chromium (Playwright) against the same backend, clicks through the main flows, takes screenshots and fails on any JavaScript error or stray `null` / `false` text.
 
 ### Differences from the Hugging Face edition
@@ -267,7 +276,7 @@ tgcloud.jsonc  package.json
 
 تست‌های همراه پروژه منطق خود پروژه را روی SDK ساختگی و SQLite می‌سنجند — رفتار واقعی پلتفرم را ثابت نمی‌کنند:
 
-- `sh dev/test.sh` (نیازمند Node 22.5+) — ۱۲۷ بررسی بک‌اند: آرشیو، تایمر AI، نقش‌ها، فوروارد، پین، دسته‌بندی، جستجو، مدیریت گروه و پیام ناشناس (از جمله «هیچ ردی از فرستنده به مالک نمی‌رسد»).
+- `sh dev/test.sh` (نیازمند Node 22.5+) — ۱۶۸ بررسی بک‌اند: آرشیو، تایمر AI، نقش‌ها، فوروارد، پین، دسته‌بندی، جستجو، مدیریت گروه و پیام ناشناس (از جمله «هیچ ردی از فرستنده به مالک نمی‌رسد»).
 - `sh dev/ui-test.sh` — Mini App را در Chromium واقعی (Playwright) روی همان بک‌اند باز می‌کند، سناریوهای اصلی را کلیک می‌زند، اسکرین‌شات می‌گیرد و با هر خطای JavaScript یا متن سرگردان `null` / `false` شکست می‌خورد.
 
 ### تفاوت با نسخه‌ی Hugging Face
@@ -411,7 +420,7 @@ tgcloud.jsonc  package.json
 
 Встроенные тесты проверяют логику самого проекта на мок-SDK и SQLite — они не доказывают поведение реальной платформы:
 
-- `sh dev/test.sh` (Node 22.5+) — 127 проверок бэкенда: архив, таймер ИИ, роли, пересылка, закрепление, категории, поиск, модерация групп, анонимные сообщения (включая «никаких следов отправителя у владельца»).
+- `sh dev/test.sh` (Node 22.5+) — 168 проверок бэкенда: архив, таймер ИИ, роли, пересылка, закрепление, категории, поиск, модерация групп, анонимные сообщения (включая «никаких следов отправителя у владельца»).
 - `sh dev/ui-test.sh` — открывает Mini App в настоящем Chromium (Playwright) поверх того же бэкенда, проходит основные сценарии, делает скриншоты и падает при любой ошибке JavaScript или лишнем тексте `null` / `false`.
 
 ### Отличия от версии для Hugging Face

@@ -6,6 +6,7 @@ colorTo: blue
 sdk: gradio
 app_file: app.py
 pinned: false
+sdk_version: 6.32.0
 ---
 
 # پنل وب برای نسخهٔ Telegram Serverless
@@ -81,7 +82,7 @@ Gradio فقط یک صفحهٔ ورود/وضعیت در مسیر `/gradio` نشا
 
    | نام | نوع | مقدار |
    |---|---|---|
-   | `BOT_TOKEN` | **Secret** | توکن ربات از @BotFather |
+   | `BOT_TOKEN` | **Secret** | توکن ربات از @BotFather — باید مال **همان رباتی** باشد که پنل روی آن دیپلوی شده (`@saidevai_Bot`) |
    | `SERVERLESS_ORIGIN` | Variable | `https://app8813333912.tgcloud.ai` |
    | `PROXY_TELEGRAM_ID` | Variable | هر آیدی عددی معتبر (مثلاً `111111111`) |
 
@@ -95,6 +96,8 @@ Gradio فقط یک صفحهٔ ورود/وضعیت در مسیر `/gradio` نشا
 
 | پیام | معنی | راه‌حل |
 |---|---|---|
+| **همهٔ** درخواست‌ها `401 Unauthorized` (حتی ورود) | `BOT_TOKEN` مال **ربات دیگری** است؛ امضای `initData` هرگز تأیید نمی‌شود | `/healthz` را باز کن: `bot_matches_expected` باید `true` و `bot_username` باید `saidevai_Bot` باشد |
+| `origin_accepts_init_data: false` در `/healthz` | توکن ربات یا `SERVERLESS_ORIGIN` اشتباه است | توکن را از @BotFather دوباره بگیر و Space را Restart کن |
 | `این کاربر پنل به آیدی عددی تلگرام وصل نیست` | کاربر پنل `telegramId` ندارد | با `op:'telegram-id'` ست کن |
 | `این آیدی تلگرام عضو پنل نیست (آیدی تلگرام: …)` | آن آیدی در `members` نیست | `BOOTSTRAP_ADMINS` را ست کن و push کن |
 | `جلسه منقضی شده است` | توکن پنل باطل شده | دوباره لاگین کن |

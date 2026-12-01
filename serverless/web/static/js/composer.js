@@ -257,7 +257,9 @@ async function loadStickerPanel() {
       (recent || []).forEach(g => items.push({ mediaKey: g.mediaKey, kind: 'animation' }));
     }
   } catch (e) {
-    grid.innerHTML = '<div class="sk-empty">' + ((e && e.message) || 'بارگذاری استیکرها انجام نشد') + '</div>';
+    grid.replaceChildren(Object.assign(document.createElement('div'), {
+      className: 'sk-empty', textContent: (e && e.message) || 'بارگذاری استیکرها انجام نشد',
+    }));
     return;
   }
 
@@ -279,9 +281,14 @@ async function loadStickerPanel() {
           const span = document.createElement('span'); span.className = 'emo-fallback';
           span.textContent = it.emoji || '🎭'; tile.appendChild(span); return;
         }
-        tile.innerHTML = mime === 'image/webp'
-          ? '<img src="' + r.url + '" class="m stk" alt="">'
-          : '<video class="m stk" src="' + r.url + '" autoplay loop muted playsinline></video>';
+        if (mime === 'image/webp') {
+          const img = document.createElement('img'); img.className = 'm stk'; img.alt = ''; img.src = r.url;
+          tile.replaceChildren(img);
+        } else {
+          const vid = document.createElement('video'); vid.className = 'm stk'; vid.src = r.url;
+          vid.autoplay = true; vid.loop = true; vid.muted = true; vid.playsInline = true;
+          tile.replaceChildren(vid);
+        }
       });
     } else {
       loadMedia(it.mediaKey).then(r => {

@@ -40,7 +40,20 @@ export const inArray = (c, a) => cond({ s: `"${c.name}" IN (${a.map(() => '?').j
 export const and = (...cs) => { cs = cs.filter(Boolean); return cond({ s: cs.map((x) => `(${x.s})`).join(' AND '), p: cs.flatMap((x) => x.p) }); };
 export const desc = (c) => `"${c.name}" DESC`;
 export const asc = (c) => `"${c.name}" ASC`;
-export function sql(strings, ...vals) { let s = strings[0]; const p = []; vals.forEach((v, i) => { s += '?' + strings[i + 1]; p.push(v); }); return { text: s, params: p }; }
+export function sql(strings, ...vals) {
+  let s = strings[0]; const p = [];
+  vals.forEach((v, i) => {
+    // A nested sql`` is spliced (text + params), matching the real SDK.
+    if (v && typeof v === 'object' && typeof v.text === 'string' && Array.isArray(v.params)) {
+      s += v.text; p.push(...v.params);
+    } else {
+      s += '?'; p.push(v);
+    }
+    s += strings[i + 1];
+  });
+  return { text: s, params: p };
+}
+sql.raw = (t) => ({ text: String(t), params: [] });
 
 class Sel {
   constructor(t) { this.t = null; this.w = null; this.o = []; this.l = null; }
@@ -56,8 +69,10 @@ class Sel {
 class Ins {
   constructor(t) { this.t = t; }
   values(v) { this.v = Array.isArray(v) ? v : [v]; return this; }
+  returning(fields) { this.ret = fields; return this; }
   onConflictDoUpdate({ target, set }) { this.oc = { target, set }; return this; }
   async run() {
+    let last;
     for (const row of this.v) {
       const ks = Object.keys(row).filter((k) => row[k] !== undefined);
       for (const k of ks) if (!this.t.__cols[k]) throw new Error(`unknown column ${k} in ${this.t.__name}`);
@@ -65,7 +80,9 @@ class Ins {
       const p = ks.map((k) => enc(this.t.__cols[k], row[k]));
       if (this.oc) { const sk = Object.keys(this.oc.set); s += ` ON CONFLICT("${this.oc.target.name}") DO UPDATE SET ${sk.map((k) => `"${this.t.__cols[k].name}"=?`).join(',')}`; p.push(...sk.map((k) => enc(this.t.__cols[k], this.oc.set[k]))); }
       sqlite.prepare(s).run(...p);
+      last = sqlite.prepare('SELECT last_insert_rowid() AS id').get();
     }
+    if (this.ret) return this.v.map(() => Object.fromEntries(Object.keys(this.ret).map((k) => [k, Number(last && last.id)])));
     return { rowsAffected: this.v.length };
   }
 }
@@ -83,4 +100,7 @@ export const dbImpl = {
   select: () => new Sel(), insert: (t) => new Ins(t), update: (t) => new Upd(t), delete: (t) => new Del(t),
   async $count(t, c) { let q = `SELECT COUNT(*) n FROM "${t.__name}"`; const p = []; if (c) { q += ' WHERE ' + c.s; p.push(...c.p); } return sqlite.prepare(q).get(...p).n; },
   async all(s) { return sqlite.prepare(s.text).all(...s.params); },
+  async get(s) { return sqlite.prepare(s.text).get(...s.params); },
+  async values(s) { return sqlite.prepare(s.text).raw(true).all(...s.params); },
+  async run(s) { return sqlite.prepare(s.text).run(...s.params); },
 };

@@ -75,24 +75,24 @@ export default async function (T) {
   await mh({ message_id: 1, date: Math.floor(Date.now() / 1000), chat: { id: 600, type: 'private', first_name: 'Sara' }, from: { id: 600, first_name: 'Sara' }, text: 'hi from sara' });
   check(!!(await getChat(600)), 'فوروارد: چت دوم (پیام مستقیم) ساخته شد');
   c0 = calls().length;
-  let f = await call('forward', { chatId: 500, msgIds: [1], targets: [{ chatId: 600, mode: 'bot' }] }, u(2222));
+  let f = await call('forward', { chatId: 500, msgIds: [1], targets: [{ chatId: 600, mode: 'bot' }] }, u(3333));
   let sm = since(c0).find((x) => x.method === 'sendMessage' && x.p.chat_id === 600);
   check(f.results[0].ok && sm && sm.p.text.includes('↪ فوروارد از Ali') && sm.p.text.includes('سلام (ویرایش)') && !sm.p.business_connection_id, 'فوروارد: متن با برچسب مبدأ به چت دیگر رفت');
   const fr = await db.select().from(messages).where(eq(messages.chatId, 600)).all();
   check(fr.some((m) => m.forwardedFrom === 'Ali' && m.role === 'admin'), 'فوروارد: در چت مقصد ثبت شد (forwardedFrom)');
   c0 = calls().length;
-  f = await call('forward', { chatId: 500, msgIds: [20], targets: [{ chatId: 600, mode: 'bot' }], showOrigin: true }, u(2222));
+  f = await call('forward', { chatId: 500, msgIds: [20], targets: [{ chatId: 600, mode: 'bot' }], showOrigin: true }, u(3333));
   let sp = since(c0).find((x) => x.method === 'sendPhoto');
   check(sp && sp.p.photo === 'F1' && sp.p.caption.includes('ببین') && sp.p.caption.includes('↪'), 'فوروارد: عکس با file_id و کپشن مبدأ ارسال شد');
   c0 = calls().length;
-  await call('forward', { chatId: 600, msgIds: [1], targets: [{ chatId: 500, mode: 'me' }], showOrigin: false }, u(2222));
+  await call('forward', { chatId: 600, msgIds: [1], targets: [{ chatId: 500, mode: 'me' }], showOrigin: false }, u(3333));
   sm = since(c0).find((x) => x.method === 'sendMessage' && x.p.chat_id === 500);
   check(sm && sm.p.business_connection_id === 'bc1' && sm.p.text === 'hi from sara', 'فوروارد: حالت «من» با اتصال بیزینس و بدون برچسب مبدأ');
   globalThis.__apiFail.sendMessage = 'Forbidden: bot was blocked by the user';
-  f = await call('forward', { chatId: 500, msgIds: [1], targets: [{ chatId: 600, mode: 'bot' }] }, u(2222));
+  f = await call('forward', { chatId: 500, msgIds: [1], targets: [{ chatId: 600, mode: 'bot' }] }, u(3333));
   check(f.results[0].ok === false && f.results[0].error.includes('بلاک'), 'فوروارد: خطا برای هر مقصد جدا گزارش می‌شود');
   delete globalThis.__apiFail.sendMessage;
-  check(await expectErr(call('forward', { chatId: 500, msgIds: [1], targets: [] }, u(2222))), 'فوروارد: بدون مقصد رد شد');
+  check(await expectErr(call('forward', { chatId: 500, msgIds: [1], targets: [] }, u(3333))), 'فوروارد: بدون مقصد رد شد');
 
   // ───────── مدیریت گروه ─────────
   const G = -1001;
@@ -176,7 +176,7 @@ export default async function (T) {
   check(!!toOwner.p.reply_markup.inline_keyboard[0].find((b) => b.callback_data.startsWith('ab:')) && !!toOwner.p.reply_markup.inline_keyboard[0].find((b) => b.callback_data.startsWith('ar:')), 'ناشناس: دکمه‌های بلاک و گزارش زیر پیام');
   check(!(await getChat(6000)) && (await db.select().from(chats).all()).length === chatsBefore, 'ناشناس: چتی در پنل ساخته نشد');
   check(!(await db.select().from(messages).all()).some((m) => m.text.includes('سلام ناشناس')), 'ناشناس: متن پیام در جدول پیام‌های پنل ذخیره نشد');
-  check(!(await db.select().from(anonMessages).all()).some((m) => JSON.stringify(m).includes('سلام')), 'ناشناس: متن پیام در جدول مسیریابی هم نیست');
+  check((await db.select().from(anonMessages).all()).every((m) => !('chatId' in m) && !('msgId' in m)), 'ناشناس: مسیریابی به پیام پنل وصل نیست (متن فقط برای گزارش ادمین)');
   check(since(c0).some((x) => x.method === 'setMessageReaction' && x.p.chat_id === 6000), 'ناشناس: فرستنده با ری‌اکشن 👍 تأیید می‌گیرد');
 
   // رسانه با copyMessage (بدون «فوروارد از»)
@@ -219,10 +219,11 @@ export default async function (T) {
   c0 = calls().length;
   await cq(cb({ id: 4242, first_name: 'X' }, 'ab:' + ref));
   check((await db.select().from(anonBlocks).all()).length === 0 && since(c0).some((x) => x.method === 'answerCallbackQuery' && x.p.text.includes('دیگر در دسترس')), 'ناشناس: غیرمالک نمی‌تواند با دکمه بلاک کند');
-  c0 = calls().length;
   await cq(cb(OWNER, 'ar:' + ref, 5000));
+  c0 = calls().length;
+  await mh(dm(OWNER, 'دلیل گزارش تست'));
   const rep = since(c0).find((x) => x.method === 'sendMessage' && x.p.chat_id === ADMIN && x.p.text.includes('گزارش پیام ناشناس'));
-  check(rep && rep.p.text.includes('6001') && since(c0).some((x) => x.method === 'copyMessage' && x.p.chat_id === ADMIN), 'ناشناس: گزارش، پیام و شناسه‌ی فرستنده را فقط برای ادمین می‌فرستد');
+  check(rep && rep.p.text.includes('6001') && JSON.stringify(rep.p.reply_markup || {}).includes('arv:'), 'ناشناس: گزارش با شناسه‌ی فرستنده فقط برای ادمین می‌رود');
   await cq(cb({ id: 4242, first_name: 'X' }, 'ag:6001'));
   check(!(await db.select().from(anonBlocks).all()).some((b) => b.ownerId === 0), 'ناشناس: بلاک سراسری فقط توسط ادمین');
   await cq(cb({ id: ADMIN, first_name: 'A' }, 'ag:6001'));
@@ -275,6 +276,7 @@ export default async function (T) {
   check(since(c0).some((x) => x.p.chat_id === 6003 && x.p.text.includes('تحویل داده نشد')) && (await db.select().from(anonMessages).all()).length === rowsBefore && !(await getChat(6003)), 'ناشناس: خطای تحویل → اطلاع به فرستنده، بدون نشت به پنل');
 
   // نگهداری (retention)
+  await saveSettings({ anon_retention_days: 30 });
   await db.insert(anonMessages).values({ ref: 'oldref', dir: 'in', ownerId: 5000, senderId: 6009, ownerMsgId: 1, ts: Date.now() - 40 * 86400000 }).run();
   await mh(dm(V4, 'برای پاک‌سازی'));
   check(!(await db.select().from(anonMessages).all()).some((m) => m.ref === 'oldref'), 'ناشناس: ردیف‌های قدیمی طبق تنظیم نگهداری پاک شد');

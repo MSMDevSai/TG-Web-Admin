@@ -48,11 +48,13 @@ export async function hasOwnKey(tgId) {
 }
 
 // اگر کلید ندارد، یک‌بار (هر ۷ روز) راهنما را در چت خصوصی بفرست.
-export async function maybeAskKey(tgId, { force = false } = {}) {
+// webPanel=false برای کاربرانی است که عضو پنل نیستند؛ برای آن‌ها فقط /key کار می‌کند.
+export async function maybeAskKey(tgId, { force = false, webPanel = true } = {}) {
   const row = await getMemberSettings(tgId);
   if (String((row && row.geminiApiKey) || '').trim()) return false;
 
   const st = await getSettings();
+  if (st.ai_mode === false) return false;
   // ادمینی که کلید پیش‌فرض را خودش گذاشته، به کلید جداگانه نیاز ندارد.
   if (await memberRole(tgId) === 'admin' && String(st.gemini_api_key || '').trim()) return false;
 
@@ -60,12 +62,20 @@ export async function maybeAskKey(tgId, { force = false } = {}) {
   if (!force && last && now() - last < ASK_EVERY) return false;
 
   const usingDefault = st.share_gemini_key !== false && !!String(st.gemini_api_key || '').trim();
-  const text = keyGuide() +
-    '\n\n🧠 مدل، پرامپت و برچسب دستیار رو هم می‌تونی برای خودت عوض کنی؛ ' +
-    'هر چیزی که تعیین نکنی از پیش‌فرض ادمین استفاده می‌شه.' +
-    (usingDefault ? '\n\nℹ️ تا وقتی کلید خودت را ثبت نکنی، از کلید پیش‌فرض ادمین استفاده می‌شه.' : '');
+  let text = keyGuide();
+  if (webPanel) {
+    text += '\n\n🧠 مدل، پرامپت و برچسب دستیار رو هم می‌تونی برای خودت عوض کنی؛ ' +
+      'هر چیزی که تعیین نکنی از پیش‌فرض ادمین استفاده می‌شه.';
+  } else {
+    text += '\n\nبرای استفاده از هوش مصنوعی داخل همین چت، کلیدت را با پیام\n' +
+      '/key AIza...\nبفرست.';
+  }
+  if (usingDefault) text += '\n\nℹ️ تا وقتی کلید خودت را ثبت نکنی، از کلید پیش‌فرض ادمین استفاده می‌شه.';
 
-  await api.sendMessage({ chat_id: tgId, text, reply_markup: aiKeyboard(), disable_web_page_preview: true });
+  await api.sendMessage({
+    chat_id: tgId, text, disable_web_page_preview: true,
+    ...(webPanel ? { reply_markup: aiKeyboard() } : {}),
+  });
   await saveMemberSettings(tgId, { onboardedAt: now() });
   return true;
 }

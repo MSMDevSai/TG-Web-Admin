@@ -15,7 +15,7 @@ const ctxOf = (id, name = 'U') => ({ initData: { user: { id, first_name: name } 
 const expectErr = async (p, code) => { try { await p; return false; } catch (e) { return code ? (e.parameters && e.parameters.code) === code : true; } };
 
 await saveSettings({ gemini_api_key: 'KEY', ai_delay_seconds: 1 });
-await (await H('business_connection'))({ id: 'bc1', user: { id: 777 }, is_enabled: true });
+await (await H('business_connection'))({ id: 'bc1', user: { id: 2222 }, is_enabled: true });
 
 // ── ۱) دو پیام پشت‌سرهم مخاطب → فقط «یک» پاسخ AI (debounce)
 let c0 = calls().length; const bm = await H('business_message');
@@ -32,7 +32,7 @@ ok((await getChat(500)).aiPendingUntil === 0, 'وضعیت «در حال آماد
 
 // ── ۲) صاحب اکانت وسط تایمر جواب بده → AI ساکت
 globalThis.__fetches.length = 0; c0 = calls().length;
-await Promise.all([bm(mkMsg({ id: 10, text: 'یه سوال داشتم' })), (async () => { await sleep(300); await bm(mkMsg({ id: 11, text: 'جواب خودم', from: { id: 777, first_name: 'Me' } })); })()]);
+await Promise.all([bm(mkMsg({ id: 10, text: 'یه سوال داشتم' })), (async () => { await sleep(300); await bm(mkMsg({ id: 11, text: 'جواب خودم', from: { id: 2222, first_name: 'Me' } })); })()]);
 ok(globalThis.__fetches.length === 0, 'وقتی خودت جواب دادی AI دخالت نکرد');
 ok(since(c0).filter((x) => x.p.chat_id === ADMIN).length === 1, 'پیام خودت اعلان نداشت');
 ok((await db.select().from(messages).where(eq(messages.msgId, 11)).get()).role === 'owner', 'پیام صاحب اکانت role=owner ثبت شد');
@@ -124,6 +124,11 @@ await (await E('prefs'))({ notify: false }, ctxOf(2222));
 ok((await db.select().from(members).where(eq(members.tgId, 2222)).get()).notify === false, 'خاموش کردن اعلان شخصی ذخیره شد');
 // ── قابلیت‌های فاز دوم (دسته‌بندی، جستجو، سنجاق، فوروارد، مدیریت گروه، پیام ناشناس)
 const feat = await import('./features.mjs');
-fails += await feat.default({ H, E, ok, ctxOf, calls, since, expectErr, sleep, ADMIN, saveSettings, getChat, db, messages, eq });
+// هر زیرمجموعه شمارنده‌ی خودش را برمی‌گرداند؛ چون ok مشترک است نباید دوباره
+// شمرده شود (وگرنه شمارنده‌ی قبلی بازنویسی می‌شد و خطاها گم می‌شدند).
+await feat.default({ H, E, ok, ctxOf, calls, since, expectErr, sleep, ADMIN, saveSettings, getChat, db, messages, eq });
+// ── امنیت ورود پنل: هش رمز، بازیابی، ریست ادمین، اجبار تغییر رمز
+const panel = await import('./panel.mjs');
+await panel.default({ E, ok, ctxOf, expectErr, ADMIN });
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
 process.exit(fails ? 1 : 0);

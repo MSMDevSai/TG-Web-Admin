@@ -1,2 +1,4 @@
 import { ingest } from '../lib/ingest.js';
-export default async function (msg) { await ingest(msg); }
+import { guarded } from '../lib/errors.js';
+
+export default guarded('handlers/business_message', async function (msg) { await ingest(msg); });

@@ -3,7 +3,7 @@ import { and, asc, desc, eq } from 'sdk/db';
 import {
   anonLinks, anonMessages, anonReports, botUsers, userBlocks, contactRequests, members, uiState,
 } from '../schema.js';
-import { getSettings, saveSettings, memberRole, getSettingsFor, getMemberSettings } from './store.js';
+import { getSettings, saveSettings, memberRole, getSettingsFor, getMemberSettings, saveMemberSettings } from './store.js';
 import { getCounters, anonStats, bump, fmtNum } from './stats.js';
 import {
   setBlock, removeBlock, warnUser, setUiState, clearUiState, filterWords, blockedMessage, getUiState,
@@ -48,7 +48,10 @@ const HELP = `📖 راهنمای ربات
 /unblock <id> — رفع بلاک
 /warn <id> <دلیل> — ارسال اخطار
 /filter <کلمه۱, کلمه۲> — تنظیم کلمات ممنوعه و روشن کردن فیلتر
-/filteroff — خاموش کردن فیلتر`;
+/filteroff — خاموش کردن فیلتر
+
+💡 همهٔ این‌ها دکمهٔ شیشه‌ای هم دارند: از /menu شروع کن.
+🤖 مدل و کلید AI خودت را از «کلید و تنظیمات AI» عوض کن.`;
 
 export async function helpText() { return HELP; }
 
@@ -60,7 +63,8 @@ export async function sendBotMenu(chatId, { role = null, name = '' } = {}) {
         [btn('📊 آمار', 'bm:stats'), btn('⚙️ تنظیمات', 'bm:set:root')],
         [btn('📇 مخاطبین ربات', 'bm:users:0'), btn('🚫 بلاک‌شده‌ها', 'bm:blocks')],
         [btn('🚩 گزارش‌ها', 'bm:reports'), btn('📨 درخواست‌های تماس', 'bm:contacts')],
-        [btn('🕶 پیام ناشناس من', 'bm:anon'), btn('❓ راهنما', 'bm:help')],
+        [btn('🤖 AI من', 'bm:myai'), btn('🕶 پیام ناشناس من', 'bm:anon')],
+        [btn('❓ راهنما', 'bm:help')],
       )
     : rows(
         role
@@ -227,11 +231,16 @@ async function myAiPage(uid) {
   const s = await getSettingsFor(uid);
   const row = await getMemberSettings(uid);
   const own = !!(row && String(row.geminiApiKey || '').trim());
-  const text = `🤖 تنظیمات AI من\n\nمدل مؤثر: ${s.gemini_model}\nکلید: ${own ? 'اختصاصی ✅' : (s.gemini_api_key ? 'کلید پیش‌فرض ادمین' : 'ثبت نشده')}\n` +
-    'برای ثبت کلید، آن را در همین چت بفرست یا از دکمهٔ پنل استفاده کن.';
+  const text = `🤖 تنظیمات AI من\n\nمدل مؤثر: ${s.gemini_model}\nوضعیت: ${s.ai_mode ? 'روشن' : 'خاموش'}\n` +
+    `کلید: ${own ? 'اختصاصی ✅' : (s.gemini_api_key ? 'کلید پیش‌فرض ادمین' : 'ثبت نشده')}\n\n` +
+    'مدل را انتخاب کن یا برای ثبت کلید، آن را در همین چت بفرست (/key AIza...).';
+  const models = ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'];
+  const modelRows = models.map((m) => [btn((s.gemini_model === m ? '✅ ' : '') + m, `bm:mymodel:${m}`)]);
   const kb = rows(
-    [btn('📱 باز کردن تنظیمات در پنل', 'bm:panel')],
-    [btn('🔑 راهنمای کلید', 'bm:keyhelp')],
+    [btn(s.ai_mode ? '⛔ خاموش کردن AI من' : '✅ روشن کردن AI من', 'bm:myaitoggle')],
+    ...modelRows,
+    [btn('♻️ مدل پیش‌فرض ادمین', 'bm:mymodel:default')],
+    [btn('📱 باز کردن تنظیمات در پنل', 'bm:panel'), btn('🔑 راهنمای کلید', 'bm:keyhelp')],
     [back],
   );
   return { text, kb };
@@ -331,7 +340,7 @@ export async function botMenuCallback(cq) {
   if (act === 'cancel') { await clearUiState(uid); await answer('لغو شد'); return true; }
 
   // ── بخش‌های ادمین ──
-  if (!admin && !['myai', 'mynotify', 'anon', 'anontoggle', 'anonnew', 'anonstats'].includes(act)) {
+  if (!admin && !['myai', 'mymodel', 'myaitoggle', 'mynotify', 'anon', 'anontoggle', 'anonnew', 'anonstats'].includes(act)) {
     await answer('این بخش فقط برای ادمین است.');
     return true;
   }
@@ -466,6 +475,25 @@ export async function botMenuCallback(cq) {
 
   // ── بخش‌های کاربر ──
   if (act === 'myai') { const p = await myAiPage(uid); await answer(''); await say(chatId, p.text, { reply_markup: p.kb }); return true; }
+  if (act === 'mymodel') {
+    const m = String(arg || '').trim();
+    if (m !== 'default' && !/^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,79}$/.test(m)) { await answer('مدل نامعتبر'); return true; }
+    await saveMemberSettings(uid, { geminiModel: m === 'default' ? null : m });
+    await answer('ذخیره شد ✅');
+    const p = await myAiPage(uid);
+    if (cq.message) { try { await api.editMessageText({ chat_id: chatId, message_id: cq.message.message_id, text: p.text, reply_markup: p.kb }); } catch (e) { await say(chatId, p.text, { reply_markup: p.kb }); } }
+    else await say(chatId, p.text, { reply_markup: p.kb });
+    return true;
+  }
+  if (act === 'myaitoggle') {
+    const s = await getSettingsFor(uid);
+    await saveMemberSettings(uid, { aiMode: s.ai_mode ? 'off' : 'on' });
+    await answer(s.ai_mode ? 'AI من خاموش شد' : 'AI من روشن شد');
+    const p = await myAiPage(uid);
+    if (cq.message) { try { await api.editMessageText({ chat_id: chatId, message_id: cq.message.message_id, text: p.text, reply_markup: p.kb }); } catch (e) { await say(chatId, p.text, { reply_markup: p.kb }); } }
+    else await say(chatId, p.text, { reply_markup: p.kb });
+    return true;
+  }
   if (act === 'mynotify') {
     if (!role) { await answer('این بخش فقط برای اعضای پنل است.'); return true; }
     if (arg === 'on' || arg === 'off') {
@@ -521,7 +549,7 @@ function randToken(n) {
   const AL = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const out = []; const c = globalThis.crypto;
   if (c && c.getRandomValues) { const b = new Uint8Array(n); c.getRandomValues(b); for (let i = 0; i < n; i++) out.push(AL[b[i] % AL.length]); }
-  else { for (let i = 0; i < n; i++) out.push(AL[Math.floor(Math.random() * AL.length)]); }
+  else throw new Error('محیط اجرا CSPRNG ندارد؛ ساخت لینک امن ممکن نیست.');
   return out.join('');
 }
 
@@ -538,7 +566,11 @@ export async function handleAdminUiInput(msg) {
   // دستورها حالت موقت را لغو می‌کنند (مثلاً /cancel یا /menu)
   if (text.startsWith('/')) { await clearUiState(uid); return false; }
   const role = await memberRole(uid);
-  if (role !== 'admin') { await clearUiState(uid); return false; }
+  // حالت «دلیل گزارش ناشناس» مال مالک لینک است و ادمین لازم ندارد؛ پاکش نکن.
+  if (role !== 'admin') {
+    if (String(row.key || '').split(':')[0] !== 'anon_report') await clearUiState(uid);
+    return false;
+  }
   const [kind, a, b] = String(row.key || '').split(':');
 
   if (kind === 'dm') {

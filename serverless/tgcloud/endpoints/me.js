@@ -16,6 +16,7 @@ export default async function (input, ctx) {
   if (token) {
     user = await authenticateSession(token);
     if (!user) throw new EndpointError('جلسه منقضی شده است.', { code: 'SESSION_EXPIRED' });
+    user.is_owner = BOOTSTRAP_ADMINS.includes(Number(user.telegramId));
   } else if (ctx && ctx.initData && ctx.initData.user) {
     const tgId = Number(ctx.initData.user.id);
     const role = await memberRole(tgId);
@@ -37,5 +38,6 @@ export default async function (input, ctx) {
     telegramId: user.telegramId,
     is_owner: user.is_owner,
     suspended: !!user.suspended,
+    must_change: !!user.mustChange,
   };
 }

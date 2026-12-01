@@ -167,7 +167,8 @@ function mkReactionChips(m, isOut) {
   const row = document.createElement('div'); row.className = 'reaction-row' + (isOut ? ' out' : '');
   chips.forEach(c => {
     const chip = document.createElement('span'); chip.className = 'rchip' + (c.mine ? ' mine' : '');
-    chip.innerHTML = c.emoji + ' <span class="rl">' + c.label + '</span>';
+    const rl = document.createElement('span'); rl.className = 'rl'; rl.textContent = c.label;
+    chip.append(document.createTextNode(String(c.emoji || '') + ' '), rl);
     if (c.mine) { chip.title = 'برای حذف کلیک کن'; chip.onclick = () => doReact(curChatId, m.msgId, null); }
     row.appendChild(chip);
   });
@@ -345,7 +346,8 @@ function buildMsgRow(m, prevM) {
 
   if (m.fwd) {
     const fl = document.createElement('div'); fl.className = 'fwd-lbl';
-    fl.innerHTML = '<i class="bi bi-arrow-90deg-left"></i> فوروارد از ' + m.forwarded_from;
+    const icon = document.createElement('i'); icon.className = 'bi bi-arrow-90deg-left';
+    fl.append(icon, document.createTextNode(' فوروارد از ' + (m.forwarded_from || '')));
     row.appendChild(fl);
   }
 
@@ -598,9 +600,10 @@ function mkMedia(m) {
     loadMedia(m.mediaKey).then(r => {
       const mime = r.mime || '';
       if (mime === 'image/webp') {
-        w.innerHTML = '<img src="' + r.url + '" class="m stk">';
+        const img = document.createElement('img'); img.className = 'm stk'; img.src = r.url; w.replaceChildren(img);
       } else if (mime === 'video/webm') {
-        w.innerHTML = '<video class="m stk" src="' + r.url + '" autoplay loop muted playsinline></video>';
+        const vid = document.createElement('video'); vid.className = 'm stk'; vid.src = r.url;
+        vid.autoplay = true; vid.loop = true; vid.muted = true; vid.playsInline = true; w.replaceChildren(vid);
       } else {
         w.textContent = m.text || '🎭';
       }

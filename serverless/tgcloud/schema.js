@@ -221,6 +221,7 @@ export const anonReports = table('anon_reports', {
   ownerId:    integer('owner_id').notNull(),
   senderId:   integer('sender_id').notNull(),
   reason:     text('reason').default(''),
+  msgText:    text('msg_text'),                        // قدیمی؛ متن از anon_messages خوانده می‌شود
   status:     text('status').notNull().default('open'), // open | resolved
   by:         integer('by'),                            // ادمینی که رسیدگی کرد
   ts:         integer('ts').notNull(),
@@ -283,18 +284,24 @@ export const counters = table('counters', {
   ts:    integer('ts'),
 });
 
-// ─── کاربر پنل (ورazos با یوزرنیم/پسورد خارج از تلگرام) ───
+// ─── کاربر پنل (ورود با یوزرنیم/پسورد خارج از تلگرام) ───
 export const panelUsers = table('panel_users', {
   username:   text('username').primaryKey(),
-  passwordHash: text('password_hash').notNull(),
-  salt:       text('salt').notNull(),
+  passwordHash: text('password_hash').notNull(),       // pbkdf2-sha256$iter$salt$hash
+  salt:       text('salt').notNull(),                  // فقط برای هش قدیمی (مهاجرت)
   telegramId: integer('telegram_id'),
   role:       text('role').notNull().default('user'),   // admin | user
   suspended:  boolean('suspended').notNull().default(false),
+  mustChange: boolean('must_change').notNull().default(false), // بعد از رمز موقت ادمین
+  failedAttempts: integer('failed_attempts').notNull().default(0),
+  lockedUntil: integer('locked_until').notNull().default(0),
+  lastLoginAt: integer('last_login_at'),
+  passwordUpdatedAt: integer('password_updated_at'),
   createdAt:  integer('created_at'),
 }, (t) => ({ byTg: index('idx_panel_users_tg').on(t.telegramId) }));
 
-// نشست‌های وارد شده (هر دستگاه یک توکن)
+// نشست‌های وارد شده (هر دستگاه یک توکن). توکن کامل هرگز به کلاینت نمی‌رود؛
+// لیست نشست‌ها فقط شناسه‌ی هش‌شده را برمی‌گرداند.
 export const panelSessions = table('panel_sessions', {
   token:      text('token').primaryKey(),
   username:   text('username').notNull(),
@@ -304,10 +311,39 @@ export const panelSessions = table('panel_sessions', {
   lastSeen:   integer('last_seen'),
 }, (t) => ({ byUser: index('idx_panel_sessions_user').on(t.username) }));
 
-// توکن بازیابی یک‌بار مصرف رمز عبور
+// درخواست بازیابی: توکن تصادفی در دیتابیس، کد ۸رقمی فقط هش‌شده ذخیره می‌شود.
 export const panelResetTokens = table('panel_reset_tokens', {
   token:      text('token').primaryKey(),
   username:   text('username').notNull(),
+  codeHash:   text('code_hash').notNull().default(''),
+  attempts:   integer('attempts').notNull().default(0),
   expiresAt:  integer('expires_at').notNull(),
   used:       boolean('used').notNull().default(false),
+  createdAt:  integer('created_at'),
 });
+
+// تیکت «فراموشی رمز» برای کاربری که بازیابی تلگرامی برایش ممکن نیست؛
+// ادمین از داخل پنل رمز موقت می‌گذارد و تیکت بسته می‌شود.
+export const panelTickets = table('panel_tickets', {
+  id:         integer('id').primaryKey({ autoIncrement: true }),
+  username:   text('username').notNull(),
+  telegramId: integer('telegram_id'),
+  contact:    text('contact').default(''),             // راه تماس (ایمیل/آیدی دیگر)
+  text:       text('text').default(''),
+  kind:       text('kind').notNull().default('password_reset'),
+  status:     text('status').notNull().default('open'), // open | resolved | rejected
+  handledBy:  text('handled_by').default(''),
+  resolution: text('resolution').default(''),
+  ts:         integer('ts').notNull(),
+  handledAt:  integer('handled_at'),
+}, (t) => ({ byStatus: index('idx_panel_tickets_status').on(t.status, t.ts) }));
+
+// گزارش اقدام‌های حساس پنل (تغییر رمز، ریست ادمین، تعلیق، حذف…)
+export const panelAudit = table('panel_audit', {
+  id:     integer('id').primaryKey({ autoIncrement: true }),
+  actor:  text('actor').default(''),
+  action: text('action').notNull(),
+  target: text('target').default(''),
+  detail: text('detail').default(''),
+  ts:     integer('ts').notNull(),
+}, (t) => ({ byTs: index('idx_panel_audit_ts').on(t.ts) }));

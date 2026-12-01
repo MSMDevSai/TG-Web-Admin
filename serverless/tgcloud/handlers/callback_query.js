@@ -6,9 +6,10 @@ import { canSeeChat } from '../lib/scope.js';
 import { chatKeyboard } from '../lib/notify.js';
 import { anonCallback } from '../lib/anon.js';
 import { botMenuCallback } from '../lib/botMenu.js';
+import { guarded } from '../lib/errors.js';
 
 // دکمه‌های زیر اعلان‌ها: بی‌صدا/باز کردن اعلان یک چت
-export default async function (cq) {
+async function handleUpdate(cq) {
   const kind = String(cq.data || '').split(':')[0];
   if (kind === 'bm') { await botMenuCallback(cq); return; }
   if (['an', 'ab', 'ar', 'ag', 'arv', 'noop'].includes(kind)) { await anonCallback(cq); return; }   // دکمه‌های پیام ناشناس (برای همه، نه فقط اعضا)
@@ -32,3 +33,5 @@ export default async function (cq) {
   }
   await api.answerCallbackQuery({ callback_query_id: cq.id });
 }
+
+export default guarded('handlers/callback_query', handleUpdate);

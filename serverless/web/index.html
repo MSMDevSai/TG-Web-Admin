@@ -66,15 +66,38 @@
         <input type="text" id="forgotUser" class="form-control mb-3 text-center" placeholder="یوزرنیم">
         <button class="btn btn-primary w-100 py-2" onclick="requestReset()">ارسال کد بازیابی به تلگرام</button>
         <a class="auth-link" onclick="showAuthMode('login')">بازگشت به ورود</a>
+        <div class="mt-2">
+          <a class="auth-link" onclick="showAuthMode('help')">به تلگرام دسترسی ندارم؛ ارسال تیکت به ادمین</a>
+        </div>
       </div>
 
       <!-- reset mode: after clicking code from Telegram -->
       <div id="authReset" class="d-none">
-        <p class="text-secondary small mb-3">کد بازیابی را وارد کنید و رمز جدید انتخاب کنید (حداقل ۶ کاراکتر).</p>
-        <input type="text" id="resetCode" class="form-control mb-2 text-center" placeholder="کد بازیابی" maxlength="6">
-        <input type="password" id="resetNew1" class="form-control mb-2 text-center" placeholder="رمز جدید">
-        <input type="password" id="resetNew2" class="form-control mb-3 text-center" placeholder="تکرار رمز جدید" onkeydown="if(event.key==='Enter')submitReset()">
+        <p class="text-secondary small mb-3">یوزرنیم، کد بازیابی و رمز جدید را وارد کنید (حداقل ۸ کاراکتر، شامل حرف و رقم).</p>
+        <input type="text" id="resetUser" class="form-control mb-2 text-center" placeholder="یوزرنیم" autocomplete="username">
+        <input type="text" id="resetCode" class="form-control mb-2 text-center" placeholder="کد بازیابی" inputmode="numeric" maxlength="8" autocomplete="one-time-code">
+        <input type="password" id="resetNew1" class="form-control mb-2 text-center" placeholder="رمز جدید" autocomplete="new-password">
+        <input type="password" id="resetNew2" class="form-control mb-3 text-center" placeholder="تکرار رمز جدید" autocomplete="new-password" onkeydown="if(event.key==='Enter')submitReset()">
         <button class="btn btn-primary w-100 py-2" onclick="submitReset()">ذخیره و ورود</button>
+        <a class="auth-link" onclick="showAuthMode('login')">بازگشت به ورود</a>
+      </div>
+
+      <!-- forced password change after an admin reset -->
+      <div id="authChange" class="d-none">
+        <p class="text-secondary small mb-3">رمز شما توسط ادمین بازنشانی شده است. برای ادامه باید همین حالا رمز جدید بگذارید (حداقل ۸ کاراکتر، شامل حرف و رقم).</p>
+        <input type="password" id="chgCurrent" class="form-control mb-2 text-center" placeholder="رمز موقت (فعلی)" autocomplete="current-password">
+        <input type="password" id="chgNew1" class="form-control mb-2 text-center" placeholder="رمز جدید" autocomplete="new-password">
+        <input type="password" id="chgNew2" class="form-control mb-3 text-center" placeholder="تکرار رمز جدید" autocomplete="new-password" onkeydown="if(event.key==='Enter')submitForcedChange()">
+        <button class="btn btn-primary w-100 py-2" onclick="submitForcedChange()">تغییر رمز و ادامه</button>
+      </div>
+
+      <!-- ticket to admin when Telegram recovery is impossible -->
+      <div id="authHelp" class="d-none">
+        <p class="text-secondary small mb-3">اگر به تلگرامِ متصل به حسابتان دسترسی ندارید، برای ادمین تیکت بفرستید. ادمین یک رمز موقت می‌گذارد و در اولین ورود مجبور به تغییر آن می‌شوید.</p>
+        <input type="text" id="helpUser" class="form-control mb-2 text-center" placeholder="یوزرنیم" autocomplete="username">
+        <input type="text" id="helpContact" class="form-control mb-2 text-center" placeholder="راه تماس (ایمیل/آیدی دیگر)">
+        <textarea id="helpText" class="form-control mb-3" rows="3" placeholder="توضیح کوتاه"></textarea>
+        <button class="btn btn-primary w-100 py-2" onclick="submitHelp()">ارسال تیکت به ادمین</button>
         <a class="auth-link" onclick="showAuthMode('login')">بازگشت به ورود</a>
       </div>
 
@@ -269,6 +292,17 @@
           <div class="sp-card mt-3">
             <div class="sp-row"><label>📨 درخواست‌های تماس</label></div>
             <div id="adminContacts" class="text-secondary" style="font-size:.82rem">—</div>
+          </div>
+
+          <div class="sp-card mt-3">
+            <div class="sp-row"><label>👤 کاربران پنل</label><button class="btn btn-sm btn-outline-secondary" onclick="loadPanelUsers()">به‌روزرسانی</button></div>
+            <div id="panelUsersList" class="text-secondary" style="font-size:.82rem">—</div>
+            <div id="panelPwResult" class="mt-2 d-none"></div>
+          </div>
+
+          <div class="sp-card mt-3">
+            <div class="sp-row"><label>🎫 تیکت‌های رمز</label><button class="btn btn-sm btn-outline-secondary" onclick="loadPanelTickets()">به‌روزرسانی</button></div>
+            <div id="panelTicketsList" class="text-secondary" style="font-size:.82rem">—</div>
           </div>
         </div>
       </div>
@@ -576,10 +610,15 @@
 
     function showAuthMode(mode){
       authError('');
-      document.getElementById('authLogin').classList.toggle('d-none',mode!=='login');
-      document.getElementById('authForgot').classList.toggle('d-none',mode!=='forgot');
-      document.getElementById('authReset').classList.toggle('d-none',mode!=='reset');
-      document.getElementById('authDenied').classList.toggle('d-none',mode!=='denied');
+      const modes={login:'authLogin',forgot:'authForgot',reset:'authReset',denied:'authDenied',change:'authChange',help:'authHelp'};
+      Object.values(modes).forEach(id=>{const el=document.getElementById(id);if(el)el.classList.toggle('d-none',id!==modes[mode])});
+    }
+
+    // Open the app after a successful login/reset/forced change.
+    function enterApp(res){
+      document.getElementById('authBox').classList.add('d-none');
+      document.getElementById('app').classList.remove('d-none');
+      initAppFromSession(res);
     }
 
     // Inline error under the card header. `null`/'' clears it.
@@ -605,6 +644,7 @@
       return (typeof e === 'string' && e) ? e : fallback;
     }
 
+    let pendingTempPassword = '';
     async function login(){
       const u=document.getElementById('userInput').value.trim();
       const p=document.getElementById('passInput').value;
@@ -620,12 +660,58 @@
         if(!res){authError('اتصال به سرور برقرار نشد.');return}
         if(res.token){
           SESSION=res.token; localStorage.setItem('TG_SESSION',SESSION);
-          document.getElementById('authBox').classList.add('d-none');
-          document.getElementById('app').classList.remove('d-none');
-          initAppFromSession(res);
+          // Admin-reset or first login: force choosing a new password before the app opens.
+          if(res.must_change){
+            pendingTempPassword=p;
+            document.getElementById('chgCurrent').value=p;
+            document.getElementById('chgNew1').value='';
+            document.getElementById('chgNew2').value='';
+            showAuthMode('change');
+            document.getElementById('chgNew1').focus();
+            return;
+          }
+          enterApp(res);
         }else{
           authError(authErrText(res,'یوزرنیم یا رمز عبور اشتباه است.'));
         }
+      }catch(e){authError((e&&e.message)||'اتصال برقرار نشد');}
+    }
+
+    async function submitForcedChange(){
+      const current=document.getElementById('chgCurrent').value||pendingTempPassword;
+      const a=document.getElementById('chgNew1').value;
+      const b=document.getElementById('chgNew2').value;
+      authError('');
+      if(a.length<8){authError('رمز جدید باید حداقل ۸ کاراکتر باشد.');return}
+      if(!/[A-Za-z]/.test(a)||!/[0-9]/.test(a)){authError('رمز جدید باید حداقل یک حرف و یک رقم داشته باشد.');return}
+      if(a!==b){authError('تکرار رمز با رمز جدید یکی نیست.');return}
+      try{
+        const res=await call('change_password',{token:SESSION,currentPassword:current,newPassword:a,deviceInfo:deviceInfo()});
+        if(!res){authError('اتصال به سرور برقرار نشد.');return}
+        if(res.error){authError(authErrText(res,'تغییر رمز انجام نشد.'));return}
+        if(res.token){
+          SESSION=res.token; localStorage.setItem('TG_SESSION',SESSION);
+          pendingTempPassword='';
+          const me=await call('me',{token:SESSION});
+          enterApp(me&&!me.error?me:{username:'',role:'user',telegramId:0});
+        }else{
+          authError('تغییر رمز انجام نشد.');
+        }
+      }catch(e){authError((e&&e.message)||'اتصال برقرار نشد');}
+    }
+
+    async function submitHelp(){
+      const u=document.getElementById('helpUser').value.trim();
+      const contact=document.getElementById('helpContact').value.trim();
+      const text=document.getElementById('helpText').value.trim();
+      authError('');
+      if(!u){authError('یوزرنیم را وارد کنید.');return}
+      try{
+        const res=await call('request_password_help',{username:u,contact,text});
+        if(!res){authError('اتصال به سرور برقرار نشد.');return}
+        if(res.error){authError(authErrText(res,'ثبت تیکت انجام نشد.'));return}
+        showToast(res.message||'تیکت ثبت شد','success',5000);
+        showAuthMode('login');
       }catch(e){authError((e&&e.message)||'اتصال برقرار نشد');}
     }
 
@@ -637,27 +723,29 @@
         const res=await call('request_password_reset',{username:u});
         if(!res){authError('اتصال به سرور برقرار نشد.');return}
         if(res.error){authError(authErrText(res,'ارسال کد بازیابی انجام نشد.'));return}
-        showToast(res?.message||'کد بازیابی ارسال شد','success',4000);
-        showAuthMode('login');
+        showToast(res?.message||'اگر حساب وجود داشته باشد، کد ارسال شد','success',5000);
+        document.getElementById('resetUser').value=u;
+        showAuthMode('reset');
       }catch(e){authError((e&&e.message)||'اتصال برقرار نشد');}
     }
 
     async function submitReset(){
+      const u=document.getElementById('resetUser').value.trim();
       const code=document.getElementById('resetCode').value.trim();
       const a=document.getElementById('resetNew1').value;
       const b=document.getElementById('resetNew2').value;
       authError('');
-      if(!code){authError('کد بازیابی را وارد کنید.');return}
-      if(a.length<6){authError('رمز باید حداقل ۶ کاراکتر باشد.');return}
+      if(!u){authError('یوزرنیم را وارد کنید.');return}
+      if(!/^\d{8}$/.test(code)){authError('کد بازیابی ۸ رقمی است.');return}
+      if(a.length<8){authError('رمز باید حداقل ۸ کاراکتر باشد.');return}
+      if(!/[A-Za-z]/.test(a)||!/[0-9]/.test(a)){authError('رمز باید حداقل یک حرف و یک رقم داشته باشد.');return}
       if(a!==b){authError('تکرار رمز با رمز جدید یکی نیست.');return}
       try{
-        const res=await call('reset_password',{code:code,newPassword:a});
+        const res=await call('reset_password',{username:u,code:code,newPassword:a});
         if(!res){authError('اتصال به سرور برقرار نشد.');return}
         if(res.token){
           SESSION=res.token; localStorage.setItem('TG_SESSION',SESSION);
-          document.getElementById('authBox').classList.add('d-none');
-          document.getElementById('app').classList.remove('d-none');
-          initAppFromSession(res);
+          enterApp(res);
         }else{
           authError(authErrText(res,'کد بازیابی نامعتبر است.'));
         }
@@ -755,6 +843,15 @@
         try{
           const res = await call('me',{token:SESSION});
           if(res&&!res.error){
+            if(res.must_change){
+              pendingTempPassword='';
+              document.getElementById('chgCurrent').value='';
+              document.getElementById('chgNew1').value='';
+              document.getElementById('chgNew2').value='';
+              finishSplash(true);
+              showAuthMode('change');
+              return;
+            }
             document.getElementById('authBox').classList.add('d-none');
             document.getElementById('app').classList.remove('d-none');
             initAppFromSession(res);
@@ -794,7 +891,7 @@
       SP_SUBS.forEach(x=>document.getElementById(x).style.display=(x===id?'flex':'none'));
       if(name==='ai')loadMyAi();
       if(name==='anon')loadAnon();
-      if(name==='admin')loadAdminPage();
+      if(name==='admin'){loadAdminPage();loadPanelUsers();loadPanelTickets();}
       if(name==='about')refreshAboutPage();
       if(name==='members')loadMembers();
     }
@@ -825,6 +922,92 @@
         document.getElementById('spAboutModel').textContent=(s.gemini_model||'—')+(s.has_own_key?' · کلید شخصی':'');
         document.getElementById('spAboutAiState').textContent=s.ai_mode?'فعال':'غیرفعال';
       }catch(e){/* ignore */}
+    }
+
+    // ── کاربران پنل و تیکت‌های رمز (فقط ادمین) ──
+    function panelRow(text, small){
+      const row=document.createElement('div');
+      row.className='sp-row';
+      const a=document.createElement('span'); a.textContent=text;
+      const b=document.createElement('small'); b.className='text-secondary'; b.textContent=small||'';
+      row.append(a,b); return row;
+    }
+    function panelButton(label, cls, fn){
+      const b=document.createElement('button');
+      b.className='btn btn-sm '+(cls||'btn-outline-secondary'); b.textContent=label;
+      b.onclick=fn; return b;
+    }
+    async function loadPanelUsers(){
+      const host=document.getElementById('panelUsersList'); if(!host)return;
+      host.textContent='در حال بارگذاری…';
+      const r=await call('panelUsers',{op:'list'});
+      if(!r||r.error||!Array.isArray(r.users)){host.textContent=authErrText(r,'فهرست کاربران نیامد.');return}
+      host.replaceChildren();
+      r.users.forEach(u=>{
+        const box=document.createElement('div'); box.className='py-1';
+        box.append(panelRow(u.username+' · '+(u.role==='admin'?'ادمین':'کاربر'),
+          (u.telegramId?'تلگرام: '+u.telegramId:'بدون تلگرام')+(u.must_change?' · منتظر تغییر رمز':'')+(u.suspended?' · تعلیق':'')));
+        const actions=document.createElement('div'); actions.className='d-flex gap-2 mt-1';
+        actions.append(panelButton('ریست رمز','btn-outline-warning',()=>resetPanelPassword(u.username,'')));
+        if(u.locked) actions.append(panelButton('باز کردن قفل','btn-outline-info',()=>unlockPanelUser(u.username)));
+        actions.append(panelButton(u.suspended?'رفع تعلیق':'تعلیق','btn-outline-secondary',()=>togglePanelUser(u.username,!!u.suspended)));
+        box.append(actions); host.append(box);
+      });
+      if(!r.users.length) host.textContent='کاربر پنلی ثبت نشده است.';
+    }
+    async function resetPanelPassword(username, ticketId){
+      if(!confirm('برای «'+username+'» رمز موقت ساخته شود؟ نشست‌های فعلی او بسته و در ورود بعدی مجبور به تغییر رمز می‌شود.')) return;
+      const payload={op:'password',username:username,deviceInfo:deviceInfo()};
+      if(ticketId) payload.ticketId=ticketId;
+      const r=await call('panelUsers',payload);
+      if(!r||r.error){showToast(authErrText(r,'ریست رمز انجام نشد.'),'error');return}
+      const box=document.getElementById('panelPwResult');
+      if(box){
+        box.classList.remove('d-none'); box.replaceChildren();
+        if(r.temp_password){
+          const title=document.createElement('div'); title.textContent='رمز موقت (فقط همین یک‌بار نمایش داده می‌شود):';
+          const code=document.createElement('code'); code.dir='ltr'; code.textContent=r.temp_password;
+          const copy=panelButton('کپی','btn-outline-primary',()=>{try{navigator.clipboard.writeText(r.temp_password||'')}catch(e){}});
+          box.append(title,code,copy);
+        }else{
+          const note=document.createElement('div');
+          note.textContent='رمز موقت به تلگرام خودِ کاربر فرستاده شد و اینجا نمایش داده نمی‌شود.';
+          box.append(note);
+        }
+      }
+      showToast(r.message||'رمز بازنشانی شد','success',5000);
+      loadPanelUsers(); loadPanelTickets();
+    }
+    async function togglePanelUser(username, suspended){
+      const r=await call('panelUsers',{op:suspended?'unsuspend':'suspend',username:username});
+      if(!r||r.error){showToast(authErrText(r,'عملیات انجام نشد.'),'error');return}
+      showToast(r.message||'انجام شد','success'); loadPanelUsers();
+    }
+    async function unlockPanelUser(username){
+      const r=await call('panelUsers',{op:'unlock',username:username});
+      if(!r||r.error){showToast(authErrText(r,'باز کردن قفل انجام نشد.'),'error');return}
+      showToast(r.message||'قفل حساب باز شد','success'); loadPanelUsers();
+    }
+    async function loadPanelTickets(){
+      const host=document.getElementById('panelTicketsList'); if(!host)return;
+      host.textContent='در حال بارگذاری…';
+      const r=await call('panelUsers',{op:'tickets',status:'open'});
+      if(!r||r.error||!Array.isArray(r.tickets)){host.textContent=authErrText(r,'تیکت‌ها نیامدند.');return}
+      host.replaceChildren();
+      r.tickets.forEach(t=>{
+        const box=document.createElement('div'); box.className='py-1';
+        box.append(panelRow('#'+t.id+' · '+t.username, t.contact||t.text||''));
+        const actions=document.createElement('div'); actions.className='d-flex gap-2 mt-1';
+        actions.append(panelButton('ریست رمز و بستن','btn-outline-warning',()=>resetPanelPassword(t.username,t.id)));
+        actions.append(panelButton('رد تیکت','btn-outline-secondary',()=>closePanelTicket(t.id)));
+        box.append(actions); host.append(box);
+      });
+      if(!r.tickets.length) host.textContent='تیکت بازی نیست.';
+    }
+    async function closePanelTicket(id){
+      const r=await call('panelUsers',{op:'ticket-close',ticketId:id,status:'rejected'});
+      if(!r||r.error){showToast(authErrText(r,'بستن تیکت انجام نشد.'),'error');return}
+      showToast(r.message||'تیکت رد شد','success'); loadPanelTickets();
     }
 
     async function saveAllSettings(){

@@ -22,7 +22,7 @@ const AL = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function randToken(n) {
   const out = []; const c = globalThis.crypto;
   if (c && c.getRandomValues) { const b = new Uint8Array(n); c.getRandomValues(b); for (let i = 0; i < n; i++) out.push(AL[b[i] % AL.length]); }
-  else { for (let i = 0; i < n; i++) out.push(AL[Math.floor(Math.random() * AL.length)]); }
+  else throw new Error('محیط اجرا CSPRNG ندارد؛ ساخت لینک امن ممکن نیست.');
   return out.join('');
 }
 

@@ -11,10 +11,11 @@ import {
   filterHit, handleFilterHit, setBlock, removeBlock, warnUser,
 } from '../lib/moderation.js';
 import { sendBotMenu, helpText, handleAdminUiInput } from '../lib/botMenu.js';
+import { guarded } from '../lib/errors.js';
 
 // پیام‌های مستقیم به ربات. اعضای پنل منو/دستور می‌گیرن؛ بقیه مثل یک چت عادی
 // ذخیره و (در صورت فعال بودن) جواب داده می‌شن.
-export default async function (msg) {
+async function handleUpdate(msg) {
   const from = msg.from || {};
   const chat = msg.chat || {};
   const text = String(msg.text || msg.caption || '').trim();
@@ -116,6 +117,9 @@ export default async function (msg) {
   // ─── اعضای پنل: راهنمای سریع + درخواست کلید ───
   if (role) { await memberDm(msg, role); return; }
 
+  // کاربر عادی ربات: بعد از پیام، اگر کلید AI خودش را ندارد راهنمای ثبت کلید را بگیرد.
+  try { await maybeAskKey(from.id, { webPanel: false }); } catch (e) { /* ربات بلاک شده یا شبکه */ }
+
   await ingest(msg, { skipAi });
 }
 
@@ -191,7 +195,8 @@ async function memberDm(msg, role) {
             [{ text: '📊 آمار', callback_data: 'bm:stats' }, { text: '⚙️ تنظیمات', callback_data: 'bm:set:root' }],
             [{ text: '📇 مخاطبین ربات', callback_data: 'bm:users:0' }, { text: '🚫 بلاک‌شده‌ها', callback_data: 'bm:blocks' }],
             [{ text: '🚩 گزارش‌ها', callback_data: 'bm:reports' }, { text: '📨 درخواست‌های تماس', callback_data: 'bm:contacts' }],
-            [{ text: '🕶 پیام ناشناس من', callback_data: 'bm:anon' }, { text: '❓ راهنما', callback_data: 'bm:help' }],
+            [{ text: '🤖 AI من', callback_data: 'bm:myai' }, { text: '🕶 پیام ناشناس من', callback_data: 'bm:anon' }],
+            [{ text: '❓ راهنما', callback_data: 'bm:help' }],
           ]
         : [
             [{ text: '🤖 کلید و تنظیمات AI', callback_data: 'bm:myai' }, { text: '🔔 اعلان من', callback_data: 'bm:mynotify' }],
@@ -205,3 +210,5 @@ async function memberDm(msg, role) {
   // اولین پیام/هر ۷ روز: درخواست کلید اختصاصی (کلید هرگز از پنل برنمی‌گردد).
   try { await maybeAskKey(id); } catch (e) { /* ربات بلاک شده یا شبکه */ }
 }
+
+export default guarded('handlers/message', handleUpdate);

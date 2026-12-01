@@ -200,6 +200,7 @@ function catAssign(c) {
 }
 function openCategories() {
   const body = h('div', {}); const close = sheet('🗂 مدیریت دسته‌ها', body);
+
   const act = async (input) => { try { const r = await call('categories', input); S.cats = r.categories; draw(); loadChats(); } catch (e) { toast(errText(e)); } };
   const move = (i, d) => { const ids = S.cats.map((k) => k.id); [ids[i], ids[i + d]] = [ids[i + d], ids[i]]; act({ op: 'reorder', ids }); };
   const draw = () => {

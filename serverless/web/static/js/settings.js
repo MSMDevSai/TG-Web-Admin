@@ -280,6 +280,22 @@ async function loadAdminFilter() {
   if (!s || s.error) return;
   if ($id('adminFilter')) $id('adminFilter').checked = s.filter_enabled === true;
   if ($id('adminBannedWords')) $id('adminBannedWords').value = s.banned_words || '';
+  if ($id('adminNotify')) $id('adminNotify').checked = s.notify_enabled !== false;
+  if ($id('adminNotifyDel')) $id('adminNotifyDel').checked = s.notify_deleted !== false;
+  if ($id('adminGroupId')) $id('adminGroupId').value = s.admin_group_id || '';
+}
+
+async function saveAdminNotify() {
+  const group = ($val('adminGroupId') || '').trim();
+  if (group && !/^-?\d+$/.test(group)) { showToast('آیدی گروه باید عدد باشد', 'error'); return; }
+  const values = {
+    notify_enabled: !!($id('adminNotify') && $id('adminNotify').checked),
+    notify_deleted: !!($id('adminNotifyDel') && $id('adminNotifyDel').checked),
+    admin_group_id: group,
+  };
+  const r = await safeCall('settings', { op: 'save', values });
+  if (r && r.settings) showToast('اعلان‌ها ذخیره شد ✅', 'success');
+  else showToast((r && (r.error || r.description)) || 'خطا در ذخیره', 'error', 4000);
 }
 
 async function saveAdminFilter() {

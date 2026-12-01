@@ -1,23 +1,11 @@
 import { EndpointError } from 'sdk';
-import { authenticateSession, changePassword, setPasswordByAdmin } from '../lib/panelAuth.js';
+import { changePasswordByToken } from '../lib/panelAuth.js';
 
-// تغییر رمز با رمز فعلی (لازم است کاربر وارد شده باشد)
-// خارج از تلگرام: از توکن جلسه برای یافتن یوزرنیم استفاده می‌شود
-export default async function (input, ctx) {
-  const { currentPassword, newPassword, username } = input || {};
-
-  let targetUser = username;
-  if (!targetUser && ctx && ctx.initData && ctx.initData.user) {
-    targetUser = 'tg_' + ctx.initData.user.id;
-  }
-  if (!targetUser && input?.token) {
-    const sess = await authenticateSession(input.token);
-    if (!sess) throw new EndpointError('جلسه منقضی شده است.', { code: 'SESSION_EXPIRED' });
-    targetUser = sess.username;
-  }
-
-  if (!targetUser || !currentPassword || !newPassword) {
-    throw new EndpointError('همه فیلدها الزامی است.', { code: 'MISSING_FIELDS' });
-  }
-  return await changePassword(targetUser, currentPassword, newPassword);
+// تغییر رمز توسط خود کاربر. فقط با توکن نشستِ همان کاربر انجام می‌شود؛
+// پارامتر username از ورودی پذیرفته نمی‌شود (جلوگیری از تغییر رمز دیگران).
+export default async function (input) {
+  const { token, currentPassword, newPassword, deviceInfo } = input || {};
+  if (!token) throw new EndpointError('ابتدا وارد شوید.', { code: 'UNAUTHORIZED' });
+  if (!currentPassword || !newPassword) throw new EndpointError('رمز فعلی و رمز جدید الزامی است.', { code: 'MISSING_FIELDS' });
+  return await changePasswordByToken(token, currentPassword, newPassword, deviceInfo || {});
 }
