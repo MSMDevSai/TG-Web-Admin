@@ -12,14 +12,11 @@
     <link rel="icon" type="image/svg+xml" href="/icon.svg">
     <link rel="apple-touch-icon" href="/icon.svg">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <!-- Material Symbols (Rounded), loaded as a small subset of just the icons the app uses.
-         If you add an icon, add its name here (alphabetical) and map it in static/css/icons.css -->
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0..1,0&icon_names=add,android,arrow_back,attach_file,auto_fix_high,badge,bar_chart,block,chat,check_circle,chevron_right,close,content_copy,delete,description,folder,desktop_windows,devices,done,download,edit,edit_square,error,filter_list,forward,gif_box,group,image,info,install_mobile,keep,key,keyboard_arrow_down,language,logout,manage_accounts,menu,mic,mic_off,mood,movie,notifications,notifications_off,pause,pause_circle,person_add,person_remove,photo_camera,play_arrow,play_circle,record_circle,reply,search,send,shortcut,smart_toy,sticky_note_2,verified_user,videocam,visibility_off,warning,work&display=block" rel="stylesheet">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Fonts are self-hosted (static/css/fonts.css): Vazirmatn, the Material
+         Symbols subset, and the color-emoji font. No Google Fonts requests. -->
     <!-- Material Design 3: tokens → icons → base primitives → components -->
-    <link href="/static/css/variables.css" rel="stylesheet">
+    <link href="/static/css/fonts.css?v=32" rel="stylesheet">
+    <link href="/static/css/variables.css?v=32" rel="stylesheet">
     <link href="/static/css/icons.css" rel="stylesheet">
     <link href="/static/css/base.css" rel="stylesheet">
     <link href="/static/css/sidebar.css" rel="stylesheet">
@@ -27,7 +24,7 @@
     <link href="/static/css/topbar.css" rel="stylesheet">
     <link href="/static/css/bubble.css" rel="stylesheet">
     <link href="/static/css/composer.css" rel="stylesheet">
-    <link href="/static/css/emoji.css" rel="stylesheet">
+    <link href="/static/css/emoji.css?v=32" rel="stylesheet">
     <link href="/static/css/settings.css" rel="stylesheet">
 </head>
 <body>
@@ -85,6 +82,7 @@
                     <div class="sp-list-row owner-only d-none" onclick="openSettingsSub('users')"><i class="bi bi-people"></i><span>کاربران پنل</span><i class="bi bi-chevron-left arrow"></i></div>
                     <div class="sp-list-row" onclick="openSettingsSub('ai')"><i class="bi bi-robot"></i><span>هوش مصنوعی</span><small id="spAiSummary"></small><i class="bi bi-chevron-left arrow"></i></div>
                     <div class="sp-list-row" onclick="openSettingsSub('panel')"><i class="bi bi-person-gear"></i><span>پنل و اعلان‌ها</span><i class="bi bi-chevron-left arrow"></i></div>
+                    <div class="sp-list-row" onclick="openSettingsSub('menu')"><i class="bi bi-grid-3x3-gap"></i><span>منوی شیشه‌ای ربات</span><i class="bi bi-chevron-left arrow"></i></div>
                     <div class="sp-list-row" onclick="openSettingsSub('anon')"><i class="bi bi-incognito"></i><span>پیام ناشناس</span><small id="spAnonSummary"></small><i class="bi bi-chevron-left arrow"></i></div>
                     <div class="sp-list-row" onclick="openSettingsSub('stats')"><i class="bi bi-bar-chart"></i><span>آمار و مدیریت</span><i class="bi bi-chevron-left arrow"></i></div>
                     <div class="sp-list-row" onclick="openSettingsSub('devices')"><i class="bi bi-devices"></i><span>دستگاه‌های وارد شده</span><i class="bi bi-chevron-left arrow"></i></div>
@@ -189,6 +187,43 @@
                                 <option value="ru">Русский</option>
                             </select>
                         </div>
+                    </div>
+                    <button class="btn btn-primary w-100 mb-3 mt-3" onclick="saveAllSettings()">ذخیره</button>
+                </div>
+            </div>
+
+            <!-- Glass-button (inline keyboard) bot menu sub-page: /menu and /start
+                 show these buttons. Editable here so the menu can be managed
+                 from the panel instead of only through the settings JSON. -->
+            <div class="sp-view sp-sub" id="spMenu" style="display:none">
+                <div class="sp-hdr">
+                    <button class="icon-btn" onclick="goBackOneLevel()"><i class="bi bi-arrow-right"></i></button>
+                    <h5>منوی شیشه‌ای ربات</h5>
+                </div>
+                <div class="sp-body">
+                    <div class="sp-card">
+                        <div class="sp-row">
+                            <label for="gMenuEnabled">فعال بودن منو</label>
+                            <div class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" id="gMenuEnabled"></div>
+                        </div>
+                        <div class="sp-row">
+                            <label for="gMenuAnon">دکمه «پیام ناشناس من»</label>
+                            <div class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" id="gMenuAnon"></div>
+                        </div>
+                        <div class="sp-row">
+                            <label for="gMenuStats">دکمه «آمار»</label>
+                            <div class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" id="gMenuStats"></div>
+                        </div>
+                        <div>
+                            <label class="form-label" for="gMenuWelcome">متن خوش‌آمد (خالی = متن پیش‌فرض)</label>
+                            <textarea id="gMenuWelcome" class="form-control" rows="2" maxlength="1000" placeholder="👋 از منوی زیر انتخاب کن."></textarea>
+                        </div>
+                    </div>
+                    <div class="sp-card mt-3">
+                        <div class="u-form-title"><i class="bi bi-link-45deg"></i> دکمه‌های لینک (حداکثر ۸)</div>
+                        <div class="text-secondary mb-2" style="font:var(--md-type-body-small)">هر دکمه یک متن و یک لینک دارد. ردیف را با زدن دکمهٔ سطل حذف کن.</div>
+                        <div id="gMenuButtons"></div>
+                        <button class="btn btn-outline-secondary w-100 mt-2" type="button" onclick="addMenuButton()"><i class="bi bi-plus-lg"></i> افزودن دکمه</button>
                     </div>
                     <button class="btn btn-primary w-100 mb-3 mt-3" onclick="saveAllSettings()">ذخیره</button>
                 </div>
@@ -579,16 +614,14 @@
          lottie-web renders the resulting JSON animation -->
     <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/lottie-web@5.12.2/build/player/lottie.min.js"></script>
-    <!-- Renders emoji as consistent flat-design images instead of the
-         device's own emoji font (e.g. Samsung's), so everyone sees the
-         same emoji regardless of phone/OS. -->
-    <script src="https://cdn.jsdelivr.net/npm/twemoji@14.0.2/dist/twemoji.min.js"></script>
+    <!-- Emoji are rendered by the self-hosted color-emoji font (PanelEmoji in
+         static/css/fonts.css) instead of downloaded SVG images. -->
     <!-- Phase 1: state + api + sidebar + chat-list, must load before the
          remaining inline script below (chat/composer/settings/group-mod),
          which still calls into them as plain globals. -->
     <script src="/static/js/translations.js"></script>
     <script src="/static/js/i18n.js"></script>
-    <script src="/static/js/state.js"></script>
+    <script src="/static/js/state.js?v=32"></script>
     <script src="/static/js/api.js"></script>
     <script src="/static/js/ripple.js"></script>
     <script src="/static/js/ws.js"></script>
@@ -625,7 +658,7 @@
     // goBackOneLevel, defined in chat.js) so the device back button steps
     // out of a sub-page first, then out of the settings list, instead of
     // either doing nothing or leaving settings in one jump.
-    const SP_SUBS=['spAi','spPanel','spBot','spAbout','spUsers','spDevices','spAnon','spStats'];
+    const SP_SUBS=['spAi','spPanel','spBot','spAbout','spUsers','spDevices','spAnon','spMenu','spStats'];
     function showSettingsMain(){
         document.getElementById('spMain').style.display='flex';
         SP_SUBS.forEach(id=>document.getElementById(id).style.display='none');
@@ -639,6 +672,7 @@
         if(name==='devices')loadDevices();
         if(name==='bot')loadBotProfile();
         if(name==='anon'){loadAnonLink();refreshAnonSummary()}
+        if(name==='menu')loadMenuSettings();
         if(name==='stats')loadStats();
     }
     function openSettings(){
@@ -661,6 +695,48 @@
         const r=await apiFetch('/api/anon/threads');
         const el=document.getElementById('spAnonSummary');
         if(el&&r)el.textContent=(r.unread||0)>0?('• '+(r.unread||0)):(r.threads?r.threads.length+' گفتگو':'');
+    }
+    // ---- glass-button bot menu (/menu, /start) ----
+    // The menu itself is rendered by the backend from GLOBAL_SETTINGS; this page
+    // only edits that config. `_menuLoaded` keeps an unrelated Save (from another
+    // settings page) from wiping the menu with empty, never-loaded fields.
+    let _menuLoaded=false;
+    let _menuButtons=[];
+    async function loadMenuSettings(){
+        const r=await apiFetch('/api/settings');
+        if(!r||r.error){showToast('بارگذاری نشد','error');return}
+        document.getElementById('gMenuEnabled').checked=r.menu_enabled!==false;
+        document.getElementById('gMenuAnon').checked=r.menu_show_anon!==false;
+        document.getElementById('gMenuStats').checked=!!r.menu_show_stats;
+        document.getElementById('gMenuWelcome').value=r.menu_welcome||'';
+        _menuButtons=(Array.isArray(r.menu_buttons)?r.menu_buttons:[])
+            .map(b=>({text:String((b&&b.text)||''),url:String((b&&b.url)||'')}));
+        renderMenuButtons();
+        _menuLoaded=true;
+    }
+    function renderMenuButtons(){
+        const box=document.getElementById('gMenuButtons');
+        if(!box)return;
+        box.innerHTML='';
+        if(!_menuButtons.length){
+            const em=document.createElement('div');em.className='pm-empty';em.textContent='هنوز دکمه‌ای اضافه نشده';
+            box.appendChild(em);return;
+        }
+        _menuButtons.forEach((b,i)=>{
+            const row=document.createElement('div');row.className='menu-btn-row';
+            const ti=document.createElement('input');ti.className='sp-inp';ti.placeholder='متن دکمه';ti.value=b.text;
+            ti.oninput=()=>{_menuButtons[i].text=ti.value};
+            const ui=document.createElement('input');ui.className='sp-inp';ui.placeholder='https://…';ui.value=b.url;ui.dir='ltr';
+            ui.oninput=()=>{_menuButtons[i].url=ui.value};
+            const del=document.createElement('button');del.type='button';del.className='u-btn danger';del.title='حذف دکمه';
+            del.innerHTML='<i class="bi bi-trash3"></i>';
+            del.onclick=()=>{_menuButtons.splice(i,1);renderMenuButtons()};
+            row.append(ti,ui,del);box.appendChild(row);
+        });
+    }
+    function addMenuButton(){
+        if(_menuButtons.length>=8){showToast('حداکثر ۸ دکمه می‌شود','warn');return}
+        _menuButtons.push({text:'',url:''});renderMenuButtons();
     }
     async function loadStats(){
         const grid=document.getElementById('statsGrid');
@@ -1025,6 +1101,17 @@
             language:v('gLang')||'fa',
         };
         const key=v('gGeminiKey').trim();if(key)body.gemini_api_key=key;   // blank = keep the stored one
+        if(_menuLoaded){
+            body.menu_enabled=document.getElementById('gMenuEnabled').checked;
+            body.menu_show_anon=document.getElementById('gMenuAnon').checked;
+            body.menu_show_stats=document.getElementById('gMenuStats').checked;
+            body.menu_welcome=document.getElementById('gMenuWelcome').value.trim();
+            body.menu_buttons=_menuButtons
+                .map(b=>({text:String(b.text||'').trim(),url:String(b.url||'').trim()}))
+                .filter(b=>b.text);
+            const bad=body.menu_buttons.find(b=>b.url&&!/^(https?:\/\/|tg:\/\/)/i.test(b.url));
+            if(bad){showToast('لینک دکمه باید با http://، https:// یا tg:// شروع شود','error',5000);return}
+        }
         const res=await apiFetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
         if(!(res&&res.success)){showToast(res?.error||'خطا در ذخیره','error',5000);return}
         pollMs=body.poll_interval;startPoller();
@@ -1040,7 +1127,7 @@
         showToast('تنظیمات ذخیره شد','success');goBackOneLevel();
     }
 
-    let pollSkip=0;function startPoller(){fetchChats();if(curChatId)fetchHistory(curChatId,true);if(activeView==='anon')loadAnonThreads(true);if(pollerID)clearInterval(pollerID);pollerID=setInterval(()=>{if(window.wsLive&&(++pollSkip%10))return;fetchChats(true);if(curChatId)fetchHistory(curChatId,true);if(activeView==='anon')loadAnonThreads(true)},pollMs);if(window.wsConnect)wsConnect()}
+    let pollSkip=0;function startPoller(){fetchChats();if(curChatId)fetchHistory(curChatId,true);loadAnonThreads(true);if(pollerID)clearInterval(pollerID);pollerID=setInterval(()=>{if(window.wsLive&&(++pollSkip%10))return;fetchChats(true);if(curChatId)fetchHistory(curChatId,true);loadAnonThreads(true)},pollMs);if(window.wsConnect)wsConnect()}
 
     // fetchChats/renderChatList/filterChats/togglePin/toggleMute/
     // togglePinCurrent/toggleMuteCurrent now live in static/js/chatlist.js

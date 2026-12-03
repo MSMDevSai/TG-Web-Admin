@@ -625,42 +625,105 @@ async function fetchHistory(chatId, silent) {
     if (hs === lastHistHash) return;
     lastHistHash = hs;
     const wasBot = atBot();
+    const cont = document.getElementById('msgs');
+    const fromBottom = cont.scrollHeight - cont.scrollTop - cont.clientHeight;
+    // Remember which message is at the top of the viewport, so a rebuild can
+    // put it back exactly where it was — pixel math alone drifts whenever a
+    // bubble changes height (a reaction chip being added, an edit, media).
+    const anchor = wasBot ? null : captureScrollAnchor(cont);
 
     const oldIds = loadedMsgs.map(m => m.id);
     const newIds = hist.map(m => m.id);
-    const sameLength = oldIds.length === newIds.length;
-    let commonPrefix = 0;
-    while (commonPrefix < oldIds.length && commonPrefix < newIds.length && oldIds[commonPrefix] === newIds[commonPrefix]) commonPrefix++;
+    const oldIdSet = new Set(oldIds.map(String));
 
-    if (commonPrefix === oldIds.length && newIds.length > oldIds.length) {
-        // the common case: nothing changed, just new messages at the end —
-        // append only those instead of rebuilding the whole list.
-        const added = hist.slice(commonPrefix);
-        loadedMsgs = hist;
-        appendRows(added);
+    // The API returns a fixed-size tail page, so a single new message shifts
+    // the window (oldest falls off the front, newest is added at the end).
+    // Align the tail of what's rendered with the front of the new page: the
+    // unaligned part at the end is exactly the set of new messages.
+    const pageLen = Math.min(oldIds.length, newIds.length);
+    const oldTail = oldIds.slice(oldIds.length - pageLen);
+    let overlap = 0;
+    for (let o = pageLen; o > 0; o--) {
+        let same = true;
+        for (let i = 0; i < o; i++) {
+            if (oldTail[oldTail.length - o + i] !== newIds[i]) { same = false; break; }
+        }
+        if (same) { overlap = o; break; }
+    }
+    const addedCount = newIds.length - overlap;
+    const droppedCount = oldTail.length - overlap;
+    const appended = addedCount > 0 ? hist.slice(overlap) : [];
+    // Only treat it as "new messages at the end" when those rows really are
+    // unseen (a deletion/edit in the middle can otherwise look like a shift).
+    const trulyNew = appended.length > 0 && appended.every(m => !oldIdSet.has(String(m.id)));
+
+    if (trulyNew) {
+        // the common case — append just the new rows, never rebuild. Keeping
+        // `loadedMsgs` (rather than replacing it with the page) also preserves
+        // any older pages the user already paged in. appendRows reads the
+        // previous last message from `loadedMsgs`, so it must run before the
+        // new rows are added to that array.
+        appendRows(appended);
+        loadedMsgs = loadedMsgs.concat(appended);
         if (wasBot) scrollBot(true);
-        else { unreadCnt += added.length; updUBadge(); document.getElementById('scrollBtn').classList.remove('d-none'); }
+        else { unreadCnt += appended.length; updUBadge(); document.getElementById('scrollBtn').classList.remove('d-none'); }
         return;
     }
-    if (sameLength && commonPrefix === oldIds.length) return; // identical, nothing to do
 
-    // anything else (edit, reaction, deletion, pagination overlap) — fall
-    // back to a full rebuild of just this latest page, not the whole
-    // multi-thousand-message history.
-    const cont = document.getElementById('msgs');
-    const fromBottom = cont.scrollHeight - cont.scrollTop - cont.clientHeight;
+    if (addedCount === 0 && droppedCount === 0) {
+        // Content-only change: a reaction was added/removed or a message was
+        // edited, but the ids (and therefore the page) are unchanged. The old
+        // code returned here, so reactions and edits never appeared until some
+        // unrelated new message forced a refresh. Merge the fresh page into
+        // what's already loaded and re-render without moving the reader.
+        loadedMsgs = mergeLatestPage(loadedMsgs, hist);
+        renderFullList(loadedMsgs);
+        restoreScrollAfterRender(cont, wasBot, anchor, fromBottom);
+        return;
+    }
+
+    // anything else (deletion, a burst big enough to replace the whole page)
+    // — rebuild just this latest page, not the whole history.
     loadedMsgs = hist;
     oldestLoadedId = hist.length ? hist[0].id : oldestLoadedId;
     renderFullList(loadedMsgs);
-    if (wasBot) {
-        scrollBot(true);
-    } else {
-        // A reaction/edit/delete elsewhere must not move the reader: rebuild
-        // the list, then restore the exact distance from the bottom. Without
-        // this, innerHTML reset the scroll to the top on every reaction.
-        cont.scrollTop = Math.max(0, cont.scrollHeight - cont.clientHeight - fromBottom);
-        document.getElementById('scrollBtn').classList.remove('d-none');
+    restoreScrollAfterRender(cont, wasBot, anchor, fromBottom);
+}
+
+// The latest page is one contiguous tail of `loaded`; replace that tail with
+// `page` while leaving any older pages the user already paged in untouched.
+function mergeLatestPage(loaded, page) {
+    if (!page.length) return loaded;
+    const pageIds = new Set(page.map(m => String(m.id)));
+    const older = loaded.filter(m => !pageIds.has(String(m.id)));
+    return older.concat(page);
+}
+
+function captureScrollAnchor(cont) {
+    const top = cont.getBoundingClientRect().top;
+    const rows = cont.querySelectorAll('.msg-row');
+    for (const row of rows) {
+        const off = row.getBoundingClientRect().top - top;
+        if (off >= -1) return { id: row.dataset.mid, off };
     }
+    return null;
+}
+
+function restoreScrollAfterRender(cont, wasBot, anchor, fromBottom) {
+    if (wasBot) { scrollBot(true); return; }
+    if (anchor) {
+        const row = cont.querySelector('.msg-row[data-mid="' + CSS.escape(String(anchor.id)) + '"]');
+        if (row) {
+            const off = row.getBoundingClientRect().top - cont.getBoundingClientRect().top;
+            cont.scrollTop += (off - anchor.off);
+            document.getElementById('scrollBtn').classList.remove('d-none');
+            return;
+        }
+    }
+    // The anchor row is gone (or wasn't visible): fall back to preserving the
+    // reader's distance from the bottom.
+    cont.scrollTop = Math.max(0, cont.scrollHeight - cont.clientHeight - fromBottom);
+    document.getElementById('scrollBtn').classList.remove('d-none');
 }
 
 async function loadOlderMessages() {

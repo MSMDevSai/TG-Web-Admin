@@ -6,6 +6,9 @@
 var anonThreads = [];
 var curAnonId = null;
 var anonLinkInfo = null;
+// Last rendered thread-list snapshot — polling must not rebuild the list (and
+// throw away its scroll position) when nothing actually changed.
+var _anonListHash = '';
 
 function anonTime(ts) {
     if (!ts) return '';
@@ -22,7 +25,17 @@ async function loadAnonThreads(silent) {
         badge.textContent = r.unread > 99 ? '99+' : r.unread;
         badge.classList.toggle('d-none', !r.unread);
     }
-    if (activeView === 'anon') renderAnonList();
+    if (activeView === 'anon' && curAnonId) {
+        const th = anonThreads.find(x => x.peer === curAnonId);
+        if (th && String(th.last_ts || '') !== String(_anonOpenTs || '')) {
+            _anonOpenTs = th.last_ts || 0;
+            refreshAnonThreadMessages();
+        }
+    }
+    if (activeView === 'anon') {
+        const nh = JSON.stringify(anonThreads);
+        if (nh !== _anonListHash) { _anonListHash = nh; renderAnonList(); }
+    }
 }
 
 function renderAnonList() {
@@ -105,10 +118,32 @@ async function openAnonThread(peer) {
         return;
     }
     renderAnonMessages(r.messages || []);
+    _anonMsgsHash = JSON.stringify(r.messages || []);
+    _anonOpenTs = (anonThreads.find(x => x.peer === peer) || {}).last_ts || 0;
     const t2 = anonThreads.find(x => x.peer === peer);
     if (t2) { t2.unread = 0; renderAnonList(); }
     setTimeout(() => { msgsBox.scrollTop = msgsBox.scrollHeight; }, 30);
     document.getElementById('anonMsgIn').focus();
+}
+
+// Refresh the OPEN anonymous conversation when its thread changed (a new
+// message arrived while it is on screen). The thread list polling calls this;
+// without it the open anon chat only refreshed when you reopened it.
+var _anonMsgsHash = '';
+var _anonOpenTs = 0;
+async function refreshAnonThreadMessages() {
+    const peer = curAnonId;
+    if (!peer) return;
+    const r = await apiFetch('/api/anon/thread?id=' + encodeURIComponent(peer));
+    if (!r || r.error || curAnonId !== peer) return;
+    const msgs = r.messages || [];
+    const h = JSON.stringify(msgs);
+    if (h === _anonMsgsHash) return;
+    _anonMsgsHash = h;
+    const box = document.getElementById('msgs');
+    const atBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 70;
+    renderAnonMessages(msgs);
+    if (atBottom) box.scrollTop = box.scrollHeight;
 }
 
 function renderAnonMessages(messages) {

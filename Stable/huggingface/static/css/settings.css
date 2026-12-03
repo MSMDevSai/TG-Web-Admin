@@ -54,6 +54,11 @@ html.has-session .splash{display:flex}
 .sp-row>.sp-inp,.sp-row>span .sp-inp{flex-shrink:1;min-width:0}
 .u-form-title{display:flex;align-items:center;gap:8px;font:var(--md-type-label-large);color:var(--md-sys-color-primary);margin:8px 4px 12px}
 
+/* glass-button menu editor rows */
+.menu-btn-row{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.menu-btn-row .sp-inp{flex:1;min-width:0}
+.menu-btn-row .u-btn{padding:0 10px;flex-shrink:0}
+
 /* bot profile */
 .bp-head{display:flex;align-items:center;gap:16px;margin-bottom:16px}
 .bp-avatar{width:88px;height:88px;border-radius:50%;background:var(--md-sys-color-primary-container);color:var(--md-sys-color-on-primary-container);display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0;font-size:2.5rem}

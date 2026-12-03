@@ -15,6 +15,7 @@ import contextvars
 import hashlib
 import json
 import logging
+import mimetypes
 import re
 import secrets
 import socket
@@ -1272,6 +1273,89 @@ async def append_history(chat_id: str, item: dict) -> list:
         return h
 
 
+async def patch_history_message(chat_id, msg_id=None, internal_id=None, **fields) -> bool:
+    """Update ONE stored message in place, rewriting only the chunk that holds
+    it. Reactions/edits used to call save_history(), which rewrote every chunk
+    of a long conversation; on a 20k-message chat that was a lot of needless
+    reads+writes for changing a single emoji. The caller must already hold
+    chat_locks[chat_id]. Returns True when a matching message was written."""
+    def matches(h):
+        if internal_id is not None and str(h.get("id")) == str(internal_id):
+            return True
+        return msg_id not in (None, "", "null") and str(h.get("msg_id")) == str(msg_id)
+
+    man_raw = await kv.get(_history_manifest_key(chat_id))
+    if man_raw:
+        try:
+            chunks = int(json.loads(man_raw).get("chunks") or 0)
+        except (ValueError, TypeError):
+            chunks = 0
+        for ci in range(chunks - 1, -1, -1):
+            raw = await kv.get(_history_chunk_key(chat_id, ci))
+            if not raw:
+                continue
+            try:
+                part = json.loads(raw)
+            except (ValueError, TypeError):
+                continue
+            hit = next((h for h in part if matches(h)), None)
+            if hit is None:
+                continue
+            hit.update(fields)
+            return bool(await kv.put(_history_chunk_key(chat_id, ci), json.dumps(part, ensure_ascii=False), ttl=HISTORY_TTL))
+        return False
+    # legacy single-key chats are small by definition (below HISTORY_CHUNK)
+    history = await get_history(chat_id)
+    hit = next((h for h in history if matches(h)), None)
+    if hit is None:
+        return False
+    hit.update(fields)
+    await save_history(chat_id, history)
+    return True
+
+
+async def delete_history_messages(chat_id, msg_ids) -> int:
+    """Remove messages by Telegram message_id, rewriting only the chunks that
+    actually contain them (deleting one message used to rewrite the whole
+    conversation). Caller must hold chat_locks[chat_id]. Returns count removed."""
+    ids = {str(x) for x in (msg_ids or []) if x is not None}
+    if not ids:
+        return 0
+    man_raw = await kv.get(_history_manifest_key(chat_id))
+    if man_raw:
+        try:
+            meta = json.loads(man_raw)
+            chunks = int(meta.get("chunks") or 0)
+            total = int(meta.get("n") or 0)
+        except (ValueError, TypeError):
+            chunks, total = 0, 0
+        removed = 0
+        for ci in range(chunks):
+            raw = await kv.get(_history_chunk_key(chat_id, ci))
+            if not raw:
+                continue
+            try:
+                part = json.loads(raw)
+            except (ValueError, TypeError):
+                continue
+            kept = [h for h in part if str(h.get("msg_id")) not in ids]
+            if len(kept) == len(part):
+                continue
+            removed += len(part) - len(kept)
+            await kv.put(_history_chunk_key(chat_id, ci), json.dumps(kept, ensure_ascii=False), ttl=HISTORY_TTL)
+        if removed:
+            await kv.put(_history_manifest_key(chat_id),
+                         json.dumps({"chunks": chunks, "n": max(0, total - removed)}, ensure_ascii=False),
+                         ttl=HISTORY_TTL)
+        return removed
+    history = await get_history(chat_id)
+    kept = [h for h in history if str(h.get("msg_id")) not in ids]
+    removed = len(history) - len(kept)
+    if removed:
+        await save_history(chat_id, kept)
+    return removed
+
+
 async def get_index() -> list:
     raw = await kv.get("CHAT_INDEX")
     return json.loads(raw) if raw else []
@@ -2123,12 +2207,7 @@ async def handle_message_reaction(update: dict):
         value = emojis[0] if emojis else None
 
         async with chat_locks[chat_id]:
-            history = await get_history(chat_id)
-            for h in history:
-                if h.get("msg_id") == message_id:
-                    h["their_reaction"] = value
-                    await save_history(chat_id, history)   # chunk-aware, never writes the legacy key
-                    break
+            await patch_history_message(chat_id, msg_id=message_id, their_reaction=value)
     except Exception as e:
         log.exception("handle_message_reaction error")
         await notify_admin_error("message_reaction", "پردازش آپدیت ری‌اکشن شکست خورد.", e)
@@ -2639,6 +2718,30 @@ async def settings_post(request: Request):
     if "language" in incoming and incoming["language"] not in ("fa", "ru", "en"):
         incoming["language"] = "fa"
 
+    # Glass-button menu: any account may edit its own menu. Keep the stored shape
+    # predictable so bot_menu_keyboard() never has to defend against junk.
+    if "menu_buttons" in incoming:
+        raw = incoming.get("menu_buttons")
+        if not isinstance(raw, list):
+            raw = []
+        clean = []
+        for b in raw[:8]:
+            if not isinstance(b, dict):
+                continue
+            text = str(b.get("text") or "").strip()[:60]
+            url = str(b.get("url") or "").strip()
+            if not text:
+                continue
+            if url and not url.lower().startswith(("http://", "https://", "tg://")):
+                return JSONResponse({"success": False, "error": "لینک دکمه باید با http://، https:// یا tg:// شروع شود."}, status_code=400)
+            clean.append({"text": text, "url": url})
+        incoming["menu_buttons"] = clean
+    if "menu_welcome" in incoming:
+        incoming["menu_welcome"] = str(incoming.get("menu_welcome") or "").strip()[:1000]
+    for k in ("menu_enabled", "menu_show_anon", "menu_show_stats"):
+        if k in incoming:
+            incoming[k] = bool(incoming[k])
+
     ok = await kv.put("GLOBAL_SETTINGS", json.dumps({**current, **incoming}, ensure_ascii=False))
     if not ok:
         return JSONResponse({"success": False, "error": "ذخیره‌سازی تنظیمات کلی شکست خورد. به ادمین اطلاع داده شد."}, status_code=500)
@@ -2734,7 +2837,7 @@ MEDIA_MIME = {
     "ogg": "audio/ogg", "oga": "audio/ogg", "mp3": "audio/mpeg", "m4a": "audio/mp4", "pdf": "application/pdf",
     "tgs": "application/gzip",
 }
-_MEDIA_CACHE: "OrderedDict[str, tuple[bytes, str]]" = OrderedDict()     # file_id -> (bytes, mime), most recent last
+_MEDIA_CACHE: "OrderedDict[tuple, tuple[bytes, str]]" = OrderedDict()     # (tenant, file_id) -> (bytes, mime), most recent last
 _MEDIA_CACHE_MAX = 48 * 1024 * 1024
 _media_cache_size = 0
 _media_locks: dict = {}
@@ -2763,16 +2866,18 @@ def parse_byte_range(header: str, total: int):
 
 
 async def _load_media(file_id: str):
-    """(bytes, mime) for a Telegram file, from the small in-memory cache when possible; None if Telegram has no download for it."""
+    """(bytes, mime) for a Telegram file, from the small in-memory cache when possible; None if Telegram has no download for it.
+    Cache keys include the tenant: file ids are bot-specific, and two accounts' files must never be served to each other."""
     global _media_cache_size
-    hit = _MEDIA_CACHE.get(file_id)
+    cache_key = (current_tenant.get(), file_id)
+    hit = _MEDIA_CACHE.get(cache_key)
     if hit is not None:
-        _MEDIA_CACHE.move_to_end(file_id)
+        _MEDIA_CACHE.move_to_end(cache_key)
         return hit
-    lock = _media_locks.setdefault(file_id, asyncio.Lock())
+    lock = _media_locks.setdefault(cache_key, asyncio.Lock())
     try:
         async with lock:
-            hit = _MEDIA_CACHE.get(file_id)               # another request may have filled it while we waited
+            hit = _MEDIA_CACHE.get(cache_key)               # another request may have filled it while we waited
             if hit is not None:
                 return hit
             f = await tg("getFile", {"file_id": file_id})
@@ -2785,14 +2890,14 @@ async def _load_media(file_id: str):
             ext = path.rsplit(".", 1)[-1].lower() if "." in path else ""
             item = (r.content, MEDIA_MIME.get(ext, "application/octet-stream"))
             if len(item[0]) <= _MEDIA_CACHE_MAX // 2:      # never let one huge file evict everything
-                _MEDIA_CACHE[file_id] = item
+                _MEDIA_CACHE[cache_key] = item
                 _media_cache_size += len(item[0])
                 while _media_cache_size > _MEDIA_CACHE_MAX and len(_MEDIA_CACHE) > 1:
                     _, (old, _m) = _MEDIA_CACHE.popitem(last=False)
                     _media_cache_size -= len(old)
             return item
     finally:
-        _media_locks.pop(file_id, None)
+        _media_locks.pop(cache_key, None)
 
 
 @api.get("/media")
@@ -2828,12 +2933,7 @@ async def react_post(request: Request):
         return JSONResponse({"error": res.get("description") or "ری‌اکشن ثبت نشد."}, status_code=400)
     # reflect it locally right away so the panel doesn't need to wait for a poll
     async with chat_locks[chat_id]:
-        history = await get_history(chat_id)
-        for h in history:
-            if h.get("msg_id") == int(message_id):
-                h["my_reaction"] = emoji or None
-                await save_history(chat_id, history)
-                break
+        await patch_history_message(chat_id, msg_id=message_id, my_reaction=emoji or None)
     return {"success": True}
 
 
@@ -3538,13 +3638,8 @@ async def edit(request: Request):
         if not res.get("ok"):
             return JSONResponse({"error": humanize_tg_error(res.get("description"))}, status_code=400)
     async with chat_locks[target]:
-        history = await get_history(target)
-        for h in history:
-            if h.get("id") == internal_id or (msg_id and str(h.get("msg_id")) == str(msg_id)):
-                h["text"] = new_text
-                break
-        await save_history(target, history)
-    return {"success": True, "history": history}
+        await patch_history_message(target, msg_id=msg_id, internal_id=internal_id, text=new_text)
+    return {"success": True}
 
 
 @api.post("/forward")
@@ -3623,9 +3718,7 @@ async def delete_message_post(request: Request):
     if not res.get("ok"):
         return JSONResponse({"error": humanize_tg_error(res.get("description"))}, status_code=400)
     async with chat_locks[chat_id]:
-        history = await get_history(chat_id)
-        history = [h for h in history if h.get("msg_id") != int(msg_id)]
-        await save_history(chat_id, history)
+        await delete_history_messages(chat_id, [msg_id])
     return {"success": True}
 
 
@@ -3730,10 +3823,7 @@ async def group_delete_messages(request: Request):
             deleted += len(batch)
     # Remove from local history too
     async with chat_locks[chat_id]:
-        h = await get_history(chat_id)
-        removed_ids = set(ids)
-        h = [m for m in h if m.get("msg_id") not in removed_ids]
-        await save_history(chat_id, h)
+        await delete_history_messages(chat_id, ids)
     return {"success": True, "deleted": deleted}
 
 
@@ -3863,15 +3953,32 @@ MANIFEST = {
 }
 
 
+_UI_CACHE = {"mtime": None, "html": ""}
+
+
 def load_ui() -> str:
+    """Return index.html, reloading it when the file changes.
+
+    The HTML used to be read once at import time, which meant edits to
+    index.html (fonts, markup) only showed up after a full server restart.
+    Keying on mtime keeps that cheap while making UI changes take effect on
+    the next request.
+    """
     p = BASE / "index.html"
     if not p.exists():
         return "<h3>index.html not found. Copy the HTML into index.html.</h3>"
+    try:
+        mtime = p.stat().st_mtime_ns
+    except OSError:
+        mtime = None
+    if mtime is not None and _UI_CACHE["mtime"] == mtime:
+        return _UI_CACHE["html"]
     html = p.read_text(encoding="utf-8")
-    return html.replace("rawData.charCodeAt(0)", "rawData.charCodeAt(i)")
+    html = html.replace("rawData.charCodeAt(0)", "rawData.charCodeAt(i)")
+    _UI_CACHE["mtime"] = mtime
+    _UI_CACHE["html"] = html
+    return html
 
-
-UI_HTML = load_ui()
 
 app = FastAPI()
 app.include_router(public_api)
@@ -3881,6 +3988,12 @@ app.include_router(api)
 # composer, ...) now live as standalone files under static/, ported from the
 # real tweb source, instead of one giant inline <style>/<script> blob.
 STATIC_DIR = BASE / "static"
+# Some slim Python images don't know the font MIME types; without this the
+# emoji/Vazirmatn files can be served as text/plain and strict browsers refuse
+# to use them as fonts.
+mimetypes.add_type("font/woff2", ".woff2")
+mimetypes.add_type("font/woff", ".woff")
+mimetypes.add_type("font/ttf", ".ttf")
 if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 else:
@@ -3957,7 +4070,9 @@ async def icon():
 
 @app.get("/")
 async def ui():
-    return HTMLResponse(UI_HTML)
+    # no-cache (revalidate) so a deploy that changes fonts/markup isn't hidden
+    # behind a stale index.html in the browser.
+    return HTMLResponse(load_ui(), headers={"Cache-Control": "no-cache, must-revalidate"})
 
 
 @app.post("/")

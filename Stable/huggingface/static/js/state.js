@@ -20,17 +20,10 @@ var emojiOpen = false;
 var gmodChatId = null;
 var curEmojiCat = 0;
 
-// Apple devices already render their own (good) native emoji — the ask was
-// specifically "Telegram/iPhone style, not some other ugly pack", so on
-// Apple platforms we leave native rendering alone entirely and only swap
-// in Twemoji images on platforms whose native emoji font looks worse
-// (Windows, and especially Samsung's own Android font, which was the
-// original complaint).
-var IS_APPLE_PLATFORM = /Mac|iPhone|iPod|iPad/.test(navigator.platform || navigator.userAgent || '');
-function applyEmojiImages(el) {
-    if (IS_APPLE_PLATFORM || !window.twemoji) return;
-    twemoji.parse(el, { folder: 'svg', ext: '.svg', attributes: () => ({ loading: 'lazy', decoding: 'async' }) });
-}
+// Emoji are drawn by the self-hosted PanelEmoji color font (see fonts.css and
+// --md-font), so the old Twemoji <img> substitution is gone. The function is
+// kept as a no-op because many render paths still call it after adding DOM.
+function applyEmojiImages(el) { /* font-based emoji: nothing to transform */ }
 
 // M3 snackbar — replaces every alert() in the app. type is 'error', 'warn' or
 // 'success'; auto-closes after 2s or on clicking the × button, whichever is first.

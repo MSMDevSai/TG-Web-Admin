@@ -36,7 +36,11 @@ async function fetchChats(silent) {
         allChats = chats;
         chats.forEach(c => {
             const u = Number(c.unread) || 0;
-            if (!firstLoad && u > (prev[c.id] || 0) && !c.muted) hasNew = true;
+            // A chat that is open and already scrolled to the bottom is being
+            // read right now — its unread gets cleared below, so it must not
+            // also fire a notification/sound for every incoming message.
+            const openHere = c.id === curChatId && !document.hidden && atBot();
+            if (!firstLoad && u > (prev[c.id] || 0) && !c.muted && !openHere) hasNew = true;
             unreadPer[c.id] = u;
             lastChatText[c.id] = c.last_text;
         });
@@ -54,7 +58,7 @@ async function fetchChats(silent) {
     const nh = JSON.stringify(chats) + '|' + JSON.stringify(unreadPer) + '|' + activeTab + '|' + activeView;
     if (nh === lastChatsHash) return;
     lastChatsHash = nh;
-    if (activeView === 'anon') { renderAnonList(); return; }
+    if (activeView === 'anon') { updateViewBadges(chats); return; }
     renderChatList(chats);
 
     if (curChatId) {

@@ -58,7 +58,11 @@ var wsLive = false;                       // true while an authenticated socket 
         // anything that happened while we were disconnected
         setState('updating');
         try {
-            await Promise.all([fetchChats(true), curChatId ? fetchHistory(curChatId, true) : null]);
+            await Promise.all([
+                fetchChats(true),
+                curChatId ? fetchHistory(curChatId, true) : null,
+                typeof loadAnonThreads === 'function' ? loadAnonThreads(true) : null,
+            ]);
         } catch (e) { /* the poller will retry */ }
         if (wsLive) setState('');
     }
